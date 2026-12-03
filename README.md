@@ -398,8 +398,19 @@ $$G = 1 - \sum_{i=0}^{3} p_i^2$$
 * `random_state`: `42` (menjaga konsistensi eksperimen)
 ```
 
-**Catatan:** Pada Minggu 4, parameter regularisasi seperti `max_depth`, `min_samples_leaf`,  
-dan `min_samples_split` akan dituning untuk mengurangi overfitting.
+**Hasil Tuning (LKM 13 — `notebooks/04_tuning_baseline_ml.ipynb`):**
+- **Metode & Validasi:** `GridSearchCV` (240 kombinasi) dengan `TimeSeriesSplit(n_splits=5)`, metrik `f1_macro`, `class_weight="balanced"`.
+- **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[10, 20, 30, 50]`; `min_samples_split`: `[20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
+- **Best Parameters:** `{'ccp_alpha': 0.005, 'max_depth': 4, 'min_samples_leaf': 10, 'min_samples_split': 20}` (`Best CV Macro F1: 0.4300`).
+
+| Metrik (Validation Set 2025) | Sebelum Tuning (03a) | Sesudah Tuning (04a) | Perubahan |
+|------------------------------|----------------------|----------------------|-----------|
+| Train Macro F1 | 1.0000 | 0.4417 | −0.5583 |
+| **Val Macro F1** | 0.3679 | **0.3903** | **+0.0224** |
+| **Train-Val Gap** | 0.6321 | **0.0515** | **−0.5806 (Stabil)** |
+| Val Accuracy | 0.5033 | 0.4587 | −0.0446 |
+| Recall High (2) | 0.6200 | 0.5151 | −0.1049 |
+| **Recall Extreme (3)** | 0.2900 | **0.5932** | **+0.3032** |
 
 #### 6.1.5 Hasil Awal  **[O → P]**
 
@@ -522,38 +533,47 @@ y_pred_val = xgb_model.predict(X_val)
 
 #### 6.2.4 Optimization: Hyperparameter Tuning  **[O]**
 
-**Parameter awal yang digunakan (konfigurasi LKM 12):**
+**Parameter awal (LKM 12 — `03_model_design_advanced_ml.ipynb`):**
 ```
-- objective         : "multi:softprob"   # Klasifikasi multikelas, output probabilitas per kelas
-- num_class         : 4                  # 4 level risiko
-- eval_metric       : "mlogloss"         # Monitoring log-loss multikelas
-- n_estimators      : 200                # Jumlah pohon boosting
-- max_depth         : 6                  # Kedalaman maksimal (regularisasi kompleksitas)
-- learning_rate     : 0.1               # Step size shrinkage (eta)
-- subsample         : 0.8               # Fraksi sampel per iterasi (stochastic gradient)
-- colsample_bytree  : 0.8               # Fraksi fitur per pohon (feature subsampling)
-- random_state      : 42                # Reproducibility
-- n_jobs            : -1                # Parallelisasi CPU
+- objective: "multi:softprob", num_class: 4, eval_metric: "mlogloss"
+- n_estimators: 200, max_depth: 6, learning_rate: 0.1
+- subsample: 0.8, colsample_bytree: 0.8, random_state: 42
 ```
 
-> **Catatan:** Hyperparameter tuning lanjutan (Grid Search / Optuna) akan dilengkapi pada **Minggu 4**  
-> (sesuai timeline LKM). Parameter yang akan dituning meliputi: `max_depth`, `n_estimators`,  
-> `learning_rate`, `reg_alpha` (L1), `reg_lambda` (L2), `min_child_weight`, `gamma`,  
-> dan penggunaan *early stopping* dengan validation set.
+**Hyperparameter Tuning (LKM 13 — `notebooks/04_tuning_advanced_ml.ipynb`):**
+- **Metode & Skema Validasi:** `RandomizedSearchCV` (`n_iter=15`, `scoring="f1_macro"`, `random_state=42`) dengan `TimeSeriesSplit(n_splits=4)` dan *Smoothed Class Weights* ($w^{\alpha}$, $\alpha=0.6$), dilanjutkan pelatihan model terbaik dengan `early_stopping_rounds=25` pada `eval_set=[(X_train, y_train), (X_val, y_val)]`.
+- **Search Space:**
+  - `max_depth`: `[3, 4]`
+  - `min_child_weight`: `[15, 20, 30]`
+  - `learning_rate`: `[0.03, 0.05]`
+  - `subsample`: `[0.6, 0.7]`
+  - `colsample_bytree`: `[0.6, 0.7]`
+  - `reg_alpha`: `[1.0, 2.0, 5.0]`
+  - `reg_lambda`: `[3.0, 5.0, 10.0]`
+  - `gamma`: `[0.2, 0.5, 1.0]`
+- **Best Parameters:** `{'subsample': 0.6, 'reg_lambda': 5.0, 'reg_alpha': 5.0, 'min_child_weight': 15, 'max_depth': 3, 'learning_rate': 0.05, 'gamma': 0.5, 'colsample_bytree': 0.7}` (`Best CV Macro F1: 0.5064`; `Best Iteration: 258`, `Best Val mlogloss: 0.9395`).
+
+| Metrik (Validation Set 2025) | Sebelum Tuning (03b) | Sesudah Tuning (04b) | Perubahan |
+|------------------------------|----------------------|----------------------|-----------|
+| Train Macro F1 | 0.9093 | 0.5952 | −0.3141 |
+| **Val Macro F1** | 0.4479 | **0.4771** | **+0.0292** |
+| **Train-Val Gap** | 0.4614 | **0.1181** | **−0.3433** |
+| **Val Accuracy** | 0.5476 | **0.5750** | **+0.0274** |
+| **Recall High (2)** | 0.6070 | **0.6660** | **+0.0590** |
+| Recall Extreme (3) | 0.5361 | 0.5361 | 0.0000 |
+| **Avg Recall High+Extreme** | 0.5716 | **0.6010** | **+0.0294** |
 
 #### 6.2.5 Kontrol Overfitting  **[O]**
 
-Mekanisme regularisasi/overfitting control pada XGBoost yang digunakan:
+Untuk menekan *train-val gap* dari **0.4614** menjadi **0.1181**, diterapkan lima mekanisme kontrol *overfitting* terpadu:
 
-| Mekanisme | Parameter | Nilai | Efek |
-|-----------|-----------|-------|------|
-| **Kedalaman pohon** | `max_depth` | 6 | Membatasi kompleksitas per pohon (vs Decision Tree: tak terbatas) |
-| **Subsampling baris** | `subsample` | 0.8 | 20% sampel tidak digunakan per iterasi → mencegah memorization |
-| **Subsampling fitur** | `colsample_bytree` | 0.8 | 20% fitur tidak digunakan per pohon → diversifikasi |
-| **Learning rate** | `learning_rate` | 0.1 | Shrinkage → kontribusi setiap pohon dikecilkan |
-
-> **Catatan:** Pada Minggu 4, akan ditambahkan: `reg_alpha` (L1), `reg_lambda` (L2),  
-> `gamma` (pruning threshold), `min_child_weight`, dan *early stopping* pada validation loss.
+| Mekanisme | Parameter | Nilai Terbaik | Dampak Teknis |
+|-----------|-----------|---------------|---------------|
+| **Smoothed Class Weights** | $w_{\text{smooth}} = w^{\alpha}$ | $\alpha = 0.6$ | Meredam bobot ekstrem kelas minoritas `Low` (`4.3615` → `2.4198`) agar pohon tidak membuat *split* sempit berbasis *noise* |
+| **Pembatasan Struktur Pohon** | `max_depth`, `min_child_weight` | `3`, `15` | Membatasi kedalaman interaksi fitur dan mensyaratkan minimal jumlah bobot gradien (Hessian) pada setiap *leaf* |
+| **Regularisasi L1/L2 & Pruning** | `reg_alpha`, `reg_lambda`, `gamma` | `5.0`, `5.0`, `0.5` | Memberi penalti pada besarnya bobot *leaf* (L1/L2) dan menuntut *gain* minimum sebelum pemisahan node |
+| **Subsampling Stokastik** | `subsample`, `colsample_bytree` | `0.6`, `0.7` | Mengacak 60% sampel baris dan 70% fitur per iterasi untuk mengurangi korelasi antar-pohon |
+| **Early Stopping** | `early_stopping_rounds` | `25` (stop iter 258) | Menghentikan *boosting* otomatis saat `val mlogloss` berhenti membaik (mencapai `0.9395`), mencegah memorisasi data latih |
 
 #### 6.2.6 Hasil Awal  **[O → P]**
 
@@ -605,103 +625,96 @@ Fitur El Niño: `oni_anom_lag2m` (0.0316, rank 7) dan `oni_anom_lag3m` (0.0290, 
 
 #### 6.3.1 Deskripsi Model  **[M]**
 
-**Nama Model:** [Nama arsitektur, misal: CNN / LSTM / MLP]
+**Nama Model:** Long Short-Term Memory (LSTM) — Sequential Neural Network (`TermalGuard_LSTM`)
 
 ** (Centang) Jenis Deep Learning: **
 - [ ] Multilayer Perceptron (MLP) - untuk tabular
 - [ ] Convolutional Neural Network (CNN) - untuk image
-- [ ] Recurrent Neural Network (LSTM/GRU) - untuk sequential/text
+- [x] Recurrent Neural Network (LSTM/GRU) - untuk sequential/text
 - [ ] Transfer Learning - untuk image
 - [ ] Transformer-based - untuk NLP
 - [ ] Autoencoder - untuk unsupervised
 - [ ] Neural Collaborative Filtering - untuk recommender
 
 **Alasan Pemilihan:**  
-[Mengapa arsitektur ini cocok untuk dataset Anda?]
+Data Termal-Guard merupakan deret waktu (*time series*) meteorologi harian dari 7 kota dengan ketergantungan temporal antar-hari (akumulasi panas harian, tren suhu terasa 7 hari terakhir, serta persistensi anomali El Niño). Berbeda dengan model tabular (Decision Tree/XGBoost) yang memproses setiap hari sebagai baris independen dengan fitur lag manual, **LSTM** secara eksplisit memodelkan urutan waktu (*sequence* 7 hari) dan mampu mempertahankan memori jangka pendek maupun jangka panjang melalui mekanisme *forget/input/output gates*.
 
 #### 6.3.2 Arsitektur Model, Hypothesis Space & Inductive Bias  **[M]**
 
-**Inductive bias arsitektur:** [misal: CNN → lokalitas & translation invariance; LSTM → ketergantungan sekuensial; MLP → tanpa asumsi struktur]  
-**Hypothesis space:** [kapasitas model: jumlah layer, unit, parameter]
+**Inductive bias arsitektur:** *Sequential & temporal dependency* — LSTM mengasumsikan urutan langkah waktu ($t-6, \dots, t$) bermakna kausal dan memiliki *shared recurrent weights* di sepanjang dimensi waktu (invarian terhadap pergeseran waktu dalam jendela 7 hari).  
+**Hypothesis space:** Himpunan fungsi non-linear rekursif berparameter **27,044 parameter latih** yang memetakan tensor deret waktu $(7, 32)$ ke distribusi probabilitas 4 kelas risiko stres panas melalui representasi *hidden state* 64-dimensi dan proyeksi MLP 2-layer.
 
-**Deskripsi Layer:**
-
-[Jelaskan arsitektur secara detail atau buat tabel]
-
-**Contoh:**
+**Deskripsi Layer (`model.summary()` dari `notebooks/04_deep_learning_design.ipynb`):**
 ```
-1. Input Layer: shape (224, 224, 3)
-2. Conv2D: 32 filters, kernel (3,3), activation='relu'
-3. MaxPooling2D: pool size (2,2)
-4. Conv2D: 64 filters, kernel (3,3), activation='relu'
-5. MaxPooling2D: pool size (2,2)
-6. Flatten
-7. Dense: 128 units, activation='relu'
-8. Dropout: 0.5
-9. Dense: 10 units, activation='softmax'
+Model: "TermalGuard_LSTM"
+1. Input Layer : shape (None, 7, 32)
+2. LSTM        : 64 units, return_sequences=False        -> Output (None, 64)  | Params: 24,832
+3. Dropout     : rate=0.3                                -> Output (None, 64)  | Params: 0
+4. Dense       : 32 units, activation='relu'             -> Output (None, 32)  | Params: 2,080
+5. Dropout     : rate=0.2                                -> Output (None, 32)  | Params: 0
+6. Dense       : 4 units, activation='softmax'           -> Output (None, 4)   | Params: 132
 
-Total parameters: [jumlah]
-Trainable parameters: [jumlah]
+Total parameters    : 27,044 (105.64 KB)
+Trainable parameters: 27,044 (105.64 KB)
+Non-trainable params: 0 (0.00 B)
 ```
 
 #### 6.3.3 Input & Preprocessing Khusus  **[M]**
 
-**Input shape:** [Sebutkan dimensi input]  
-**Preprocessing khusus untuk DL:**
-- [Sebutkan preprocessing khusus seperti normalisasi, augmentasi, dll.]
+**Input shape:** `(n_samples, 7, 32)` — 7 langkah waktu (*lookback* = 7 hari berurutan) × 32 fitur meteorologi, siklikal, lag ONI, dan *one-hot encoding* kota.  
+**Preprocessing khusus untuk DL (`notebooks/04_deep_learning_design.ipynb`):**
+- **Sliding Window per Kota:** Sekuens 7 hari dibangun secara terpisah untuk masing-masing 7 kota dan masing-masing split (`Train` → `10,164` sekuens; `Validation` → `2,513` sekuens) sehingga tidak mencampur urutan antar-kota maupun melintasi batas split waktu.
+- **Normalisasi Bebas Leakage:** 25 fitur numerik dinormalisasi menggunakan `StandardScaler` yang di-*fit* **hanya pada data latih** (`X_train`) lalu diterapkan (*transform*) pada `X_val` (7 kolom biner `kota_*` dipertahankan).
+- **Penanganan Imbalance:** Menggunakan *smoothed class weights* ($\alpha = 0.5$: `{0: 2.0884, 1: 0.8892, 2: 0.6985, 3: 1.4799}`) untuk menjaga stabilitas gradien selama *backpropagation through time*.
 
 #### 6.3.4 Optimization: Konfigurasi Training  **[O]**
 
-**Training Configuration:**
+**Training Configuration (Sanity Check Awal — LKM 13):**
 ```
-- Optimizer: Adam / SGD / RMSprop
-- Learning rate: [nilai]
-- Loss function: [categorical_crossentropy / mse / binary_crossentropy / etc.]
-- Metrics: [accuracy / mae / etc.]
-- Batch size: [nilai]
-- Epochs: [nilai]
-- Validation split: [nilai] atau menggunakan validation set terpisah
-- Callbacks: [EarlyStopping, ModelCheckpoint, ReduceLROnPlateau, etc.]
-- Regularisasi: [Dropout / L2 / BatchNorm / augmentasi]
+- Optimizer       : Adam (learning_rate=1e-3)
+- Loss function   : sparse_categorical_crossentropy
+- Metrics         : accuracy (serta pemantauan Val Macro F1 per epoch via callback)
+- Batch size      : 64
+- Epochs          : 30 (berhenti di epoch 23 via EarlyStopping)
+- Validation data : (X_val_seq, y_val_seq) terpisah (2,513 sekuens tahun 2025)
+- Callbacks       : EarlyStopping(monitor='val_loss', patience=8, min_delta=1e-4, restore_best_weights=True)
+- Regularisasi    : Dropout(0.3) setelah LSTM + Dropout(0.2) setelah Dense(32)
 ```
 
-**Eksperimen optimasi (minimal 2 konfigurasi dibandingkan):**
+*(Eksperimen tuning arsitektur/hyperparameter lanjutan untuk LSTM akan dilengkapi pada Minggu 5).*
 
-| Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric |
-|------------|---------------|------------|--------------|----------|------------|
-| Exp-1 | [ ] | [ ] | [ ] | [ ] | [ ] |
-| Exp-2 | [ ] | [ ] | [ ] | [ ] | [ ] |
+#### 6.3.5 Implementasi & Sanity Check Training Awal  **[M + O]**
 
-#### 6.3.5 Implementasi (Ringkas)  **[M + O]**
-
-**Framework:** TensorFlow/Keras / PyTorch
+**Framework:** TensorFlow / Keras (`2.21.0`) — Implementasi lengkap di `notebooks/04_deep_learning_design.ipynb`.
 ```python
-# Contoh kode TensorFlow/Keras
-import tensorflow as tf
-from tensorflow import keras
+model = keras.Sequential([
+    layers.Input(shape=(7, 32)),
+    layers.LSTM(64, return_sequences=False),
+    layers.Dropout(0.3),
+    layers.Dense(32, activation="relu"),
+    layers.Dropout(0.2),
+    layers.Dense(4, activation="softmax"),
+], name="TermalGuard_LSTM")
 
-model_dl = keras.Sequential([
-    keras.layers.Dense(128, activation='relu', input_shape=(input_dim,)),
-    keras.layers.Dropout(0.3),
-    keras.layers.Dense(64, activation='relu'),
-    keras.layers.Dropout(0.3),
-    keras.layers.Dense(num_classes, activation='softmax')
-])
-
-model_dl.compile(
-    optimizer='adam',
-    loss='categorical_crossentropy',
-    metrics=['accuracy']
+model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=1e-3),
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"],
 )
-
-history = model_dl.fit(
-    X_train, y_train,
-    validation_split=0.2,
-    epochs=50,
-    batch_size=32,
-    callbacks=[early_stopping]
+history = model.fit(
+    X_train_seq, y_train_seq,
+    validation_data=(X_val_seq, y_val_seq),
+    epochs=30, batch_size=64,
+    class_weight=class_weight_dl,
+    callbacks=[f1_cb, early_stop],
 )
 ```
+
+**Hasil Sanity Check Training Awal (Validation Set 2025):**
+- **Status Eksekusi:** Berjalan penuh tanpa error bentuk tensor atau `NaN` selama **23 epoch** (`141.57 detik`).
+- **Konvergensi Loss:** `Train Loss` turun dari `1.0047` → `0.7750`; `Val Loss` turun dari `0.9676` → terbaik **`0.9046`**.
+- **Metrik Awal Validation Set:** `Val Accuracy` = **0.5885 (58.85%)**, `Val Macro F1` = **0.4733** (`Train Macro F1` = `0.5774`, `Gap` = **`0.1041`**), `Recall High (2)` = **0.7236**, `Recall Extreme (3)` = **0.5211**.
+- **Artefak:** Model disimpan ke `models/lstm_initial.keras` dan kurva belajar disimpan ke `reports/figures/04_dl_sanity_check_curves.png`.
 
 #### 6.3.6 Training Process & Diagnosis Optimasi  **[O]**
 
