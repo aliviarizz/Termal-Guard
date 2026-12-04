@@ -398,20 +398,6 @@ $$G = 1 - \sum_{i=0}^{3} p_i^2$$
 * `random_state`: `42` (menjaga konsistensi eksperimen)
 ```
 
-**Hasil Tuning (LKM 13 — `notebooks/04_tuning_baseline_ml.ipynb`):**
-- **Metode & Validasi:** `GridSearchCV` (240 kombinasi) dengan `TimeSeriesSplit(n_splits=5)`, metrik `f1_macro`, `class_weight="balanced"`.
-- **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[10, 20, 30, 50]`; `min_samples_split`: `[20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
-- **Best Parameters:** `{'ccp_alpha': 0.005, 'max_depth': 4, 'min_samples_leaf': 10, 'min_samples_split': 20}` (`Best CV Macro F1: 0.4300`).
-
-| Metrik (Validation Set 2025) | Sebelum Tuning (03a) | Sesudah Tuning (04a) | Perubahan |
-|------------------------------|----------------------|----------------------|-----------|
-| Train Macro F1 | 1.0000 | 0.4417 | −0.5583 |
-| **Val Macro F1** | 0.3679 | **0.3903** | **+0.0224** |
-| **Train-Val Gap** | 0.6321 | **0.0515** | **−0.5806 (Stabil)** |
-| Val Accuracy | 0.5033 | 0.4587 | −0.0446 |
-| Recall High (2) | 0.6200 | 0.5151 | −0.1049 |
-| **Recall Extreme (3)** | 0.2900 | **0.5932** | **+0.3032** |
-
 #### 6.1.5 Hasil Awal  **[O → P]**
 
 Hasil evaluasi pada **Validation Set 2025** (`X_val.csv`, `y_val.csv`) dari `03_model_design_baseline_ml.ipynb`:
@@ -443,6 +429,25 @@ Class 1 (Moderate)       0.42      0.42      0.42       750
 Model baseline Decision Tree (max_depth=None) mengalami overfitting parah dengan Train-Val Gap sebesar 0.6321. Nilai Training Macro F1 = 1.0000 menunjukkan bahwa pohon keputusan menghafal seluruh pola data latih secara sempurna, namun hanya mampu bergeneralisasi sebesar 36.79% pada validation set tahun 2025.
 
 Selain itu, performa pada kelas bahaya tinggi tergolong buruk: Recall pada Class 3 (Extreme) hanya sebesar 0.29. Hal ini menandakan bahwa 71% kondisi cuaca ekstrem gagal terdeteksi oleh model baseline, yang sangat berisiko apabila diaplikasikan pada keselamatan kerja di lapangan. Angka Validation Macro F1 = 0.3679 ini menjadi acuan benchmark dasar yang harus dilampaui oleh pemodelan tingkat lanjut (advanced model).
+
+---
+#### 6.1.5 Hasil Tuning
+- **Metode & Validasi:** `GridSearchCV` (320 kombinasi, 1600 total fit) dengan `TimeSeriesSplit(n_splits=5)`, metrik `f1_macro`, serta penimbangan kelas menggunakan `class_weight=class_weights ({0: 4.36, 1: 0.79, 2: 0.49, 3: 2.19})`.
+- **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[5, 10, 20, 50]`; `min_samples_split`: `[20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
+- **Best Parameters:** `{'ccp_alpha': 0.005, 'max_depth': 8, 'min_samples_leaf': 5, 'min_samples_split': 20}`.
+
+| Metrik (Validation Set 2025) | Sebelum Tuning (03a) | Sesudah Tuning (04a) | Perubahan |
+|------------------------------|----------------------|----------------------|-----------|
+| Train Macro F1 | 1.0000 | 0.4571 | −0.5429 |
+| **Val Macro F1** | 0.3679 | **0.3846** | **+0.0167** |
+| **Train-Val Gap** | 0.6321 | **0.0724** | **−0.5597** |
+| Val Accuracy | 0.5033 | 0.4540 | −4.93% |
+| Recall High (2) | 0.6200 | 0.5032 | −0.1168 |
+| **Recall Extreme (3)** | 0.2900 | **0.6464** | **+35.64%** |
+
+**Analisis:**
+
+Tuning hyperparameter pada model Decision Tree untuk Termal-Guard berhasil memangkas train-val gap secara signifikan dari 0.6321 menjadi 0.0724 (mencegah overfitting parah) serta melonjakkan Recall kelas risiko ekstrem (Class 3) dari 29.00% menjadi 64.64%, sehingga meskipun akurasi keseluruhan sedikit turun dari 50.33% ke 45.40% akibat penyeimbangan bobot kelas, nilai Macro F1 meningkat menjadi 0.3846 dan menghasilkan model pembelajar yang jauh lebih sensitif, stabil, serta reliabel dalam mendeteksi bahaya.
 
 ---
 
