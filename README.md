@@ -432,18 +432,20 @@ Selain itu, performa pada kelas bahaya tinggi tergolong buruk: Recall pada Class
 
 ---
 #### 6.1.5 Hasil Tuning
-- **Metode & Validasi:** `GridSearchCV` (320 kombinasi, 1600 total fit) dengan `TimeSeriesSplit(n_splits=5)`, metrik `f1_macro`, serta penimbangan kelas menggunakan `class_weight=class_weights ({0: 4.36, 1: 0.79, 2: 0.49, 3: 2.19})`.
-- **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[5, 10, 20, 50]`; `min_samples_split`: `[20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
-- **Best Parameters:** `{'ccp_alpha': 0.005, 'max_depth': 8, 'min_samples_leaf': 5, 'min_samples_split': 20}`.
+- **Metode & Validasi:** `GridSearchCV` (320 kombinasi, 1.600 total fit) dengan `PanelTimeSeriesSplit(n_splits=5, n_cities=7)` (sinkron lintas 7 kota), metrik `f1_macro`, serta penimbangan kelas menggunakan `class_weight=class_weights ({0: 4.36, 1: 0.79, 2: 0.49, 3: 2.19})`.
+- **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[5, 10, 20, 50]`; `min_samples_split`: `[10, 20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
+- **Best Parameters:** `{'ccp_alpha': 0.0, 'max_depth': 6, 'min_samples_leaf': 50, 'min_samples_split': 10}` (`Best CV Macro F1: 0.3958`).
+
+![Perbandingan Baseline Decision Tree Sebelum vs Sesudah Tuning](reports/figures/04_dt_tuning_comparison.png)
 
 | Metrik (Validation Set 2025) | Sebelum Tuning (03a) | Sesudah Tuning (04a) | Perubahan |
 |------------------------------|----------------------|----------------------|-----------|
-| Train Macro F1 | 1.0000 | 0.4571 | −0.5429 |
-| **Val Macro F1** | 0.3679 | **0.3846** | **+0.0167** |
-| **Train-Val Gap** | 0.6321 | **0.0724** | **−0.5597** |
-| Val Accuracy | 0.5033 | 0.4540 | −4.93% |
-| Recall High (2) | 0.6200 | 0.5032 | −0.1168 |
-| **Recall Extreme (3)** | 0.2900 | **0.6464** | **+35.64%** |
+| Train Macro F1 | 1.0000 | 0.4487 | −0.5513 |
+| **Val Macro F1** | 0.3679 | **0.3753** | **+0.0074** |
+| **Train-Val Gap** | 0.6321 | **0.0734** | **−0.5587** |
+| Val Accuracy | 0.5033 | 0.4517 | −5.16% |
+| Recall High (2) | 0.6200 | 0.5200 | −0.1000 |
+| **Recall Extreme (3)** | 0.2900 | **0.6654** | **+37.54%** |
 
 **Analisis:**
 
@@ -546,7 +548,7 @@ y_pred_val = xgb_model.predict(X_val)
 ```
 
 **Hyperparameter Tuning (LKM 13 — `notebooks/04_tuning_advanced_ml.ipynb`):**
-- **Metode & Skema Validasi:** `RandomizedSearchCV` (`n_iter=15`, `scoring="f1_macro"`, `random_state=42`) dengan `TimeSeriesSplit(n_splits=4)` dan *Smoothed Class Weights* ($w^{\alpha}$, $\alpha=0.6$), dilanjutkan pelatihan model terbaik dengan `early_stopping_rounds=25` pada `eval_set=[(X_train, y_train), (X_val, y_val)]`.
+- **Metode & Skema Validasi:** `RandomizedSearchCV` (`n_iter=15`, `scoring="f1_macro"`, `random_state=42`) dengan `PanelTimeSeriesSplit(n_splits=4, n_cities=7)` dan *Smoothed Class Weights* ($w^{\alpha}$, $\alpha=0.6$), dilanjutkan pelatihan model terbaik dengan `early_stopping_rounds=25` pada `eval_set=[(X_train, y_train), (X_val, y_val)]`.
 - **Search Space:**
   - `max_depth`: `[3, 4]`
   - `min_child_weight`: `[15, 20, 30]`
@@ -556,8 +558,8 @@ y_pred_val = xgb_model.predict(X_val)
   - `reg_alpha`: `[1.0, 2.0, 5.0]`
   - `reg_lambda`: `[3.0, 5.0, 10.0]`
   - `gamma`: `[0.2, 0.5, 1.0]`
-- **Best Parameters:** `{'subsample': 0.6, 'reg_lambda': 5.0, 'reg_alpha': 5.0, 'min_child_weight': 15, 'max_depth': 3, 'learning_rate': 0.05, 'gamma': 0.5, 'colsample_bytree': 0.7}` (`Best CV Macro F1: 0.5064`; `Best Iteration: 258`, `Best Val mlogloss: 0.9395`).
-
+- **Best Parameters:** `{'subsample': 0.6, 'reg_lambda': 5.0, 'reg_alpha': 5.0, 'min_child_weight': 15, 'max_depth': 3, 'learning_rate': 0.05, 'gamma': 0.5, 'colsample_bytree': 0.7}` (`Best CV Macro F1: 0.4931`; `Best Iteration: 258`, `Best Val mlogloss: 0.9395`).
+![Hasil Tuning Advanced XGBoost](reports/figures/04_xgb_tuning_results.png)
 | Metrik (Validation Set 2025) | Sebelum Tuning (03b) | Sesudah Tuning (04b) | Perubahan |
 |------------------------------|----------------------|----------------------|-----------|
 | Train Macro F1 | 0.9093 | 0.5952 | −0.3141 |
@@ -608,6 +610,9 @@ Class 1 (Moderate)       0.48      0.49      0.48       750
          macro avg       0.44      0.47      0.45      2555
       weighted avg       0.56      0.55      0.55      2555
 ```
+![Confusion Matrix XGBoost Awal](reports/figures/cm_val_xgboost_initial.png)
+
+![Feature Importance XGBoost Awal](reports/figures/fi_xgboost_initial.png)
 
 **Analisis Perbandingan:**
 - **Macro F1 meningkat signifikan** (+0.08): XGBoost (0.4479) lebih seimbang dibanding Decision Tree (0.3679) dalam memprediksi semua kelas.
@@ -689,6 +694,7 @@ Non-trainable params: 0 (0.00 B)
 *(Eksperimen tuning arsitektur/hyperparameter lanjutan untuk LSTM akan dilengkapi pada Minggu 5).*
 
 #### 6.3.5 Implementasi & Sanity Check Training Awal  **[M + O]**
+![Kurva Sanity Check Training Awal LSTM](reports/figures/04_dl_sanity_check_curves.png)
 
 **Framework:** TensorFlow / Keras (`2.21.0`) — Implementasi lengkap di `notebooks/04_deep_learning_design.ipynb`.
 ```python
