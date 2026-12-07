@@ -677,81 +677,135 @@ Non-trainable params: 0 (0.00 B)
 - **Normalisasi Bebas Leakage:** 25 fitur numerik dinormalisasi menggunakan `StandardScaler` yang di-*fit* **hanya pada data latih** (`X_train`) lalu diterapkan (*transform*) pada `X_val` (7 kolom biner `kota_*` dipertahankan).
 - **Penanganan Imbalance:** Menggunakan *smoothed class weights* ($\alpha = 0.5$: `{0: 2.0884, 1: 0.8892, 2: 0.6985, 3: 1.4799}`) untuk menjaga stabilitas gradien selama *backpropagation through time*.
 
-#### 6.3.4 Optimization: Konfigurasi Training  **[O]**
+#### 6.3.4 Optimization: Konfigurasi Training & Tabel Eksperimen  **[O]**
 
-**Training Configuration (Sanity Check Awal — LKM 13):**
+**Training Configuration (Model Final Terpilih — Exp-2 `Exp2_LSTM_Regularized_BN_L2`):**
 ```
-- Optimizer       : Adam (learning_rate=1e-3)
+- Optimizer       : Adam (initial learning_rate=5e-4, adaptif via ReduceLROnPlateau)
+- LR Scheduler    : ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=4, min_lr=1e-5)
 - Loss function   : sparse_categorical_crossentropy
-- Metrics         : accuracy (serta pemantauan Val Macro F1 per epoch via callback)
+- Metrics         : accuracy (serta pemantauan Val Macro F1 per epoch via MacroF1Callback)
 - Batch size      : 64
-- Epochs          : 30 (berhenti di epoch 23 via EarlyStopping)
+- Epochs          : 40 maksimal (berhenti pada epoch ke-38; Best Epoch ke-28 via EarlyStopping)
 - Validation data : (X_val_seq, y_val_seq) terpisah (2,513 sekuens tahun 2025)
-- Callbacks       : EarlyStopping(monitor='val_loss', patience=8, min_delta=1e-4, restore_best_weights=True)
-- Regularisasi    : Dropout(0.3) setelah LSTM + Dropout(0.2) setelah Dense(32)
+- Callbacks       : EarlyStopping(monitor='val_loss', patience=10, min_delta=1e-4, restore_best_weights=True), ReduceLROnPlateau
+- Regularisasi    : L2 weight decay (1e-4) pada LSTM(48) & Dense(24), BatchNormalization, Dropout(0.35 & 0.25)
+- Class Balancing : Smoothed Class Weights (alpha=0.5 -> {0: 2.0884, 1: 0.8892, 2: 0.6985, 3: 1.4799})
 ```
 
-*(Eksperimen tuning arsitektur/hyperparameter lanjutan untuk LSTM akan dilengkapi pada Minggu 5).*
+**Tabel Perbandingan Eksperimen Optimasi (`notebooks/05_deep_learning_optimization.ipynb`):**
 
-#### 6.3.5 Implementasi & Sanity Check Training Awal  **[M + O]**
+| Eksperimen | Arsitektur & Konfigurasi Utama | Best Epoch | Val Loss | Val Acc | Val Macro F1 | Train Macro F1 | Gap | Recall High (2) | Recall Extreme (3) | Avg Recall H+E | Time |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Exp-1** | `LSTM(64)->Dense(32)`, LR `1e-3`, ReduceLR | 10 / 20 | **0.8893** | **0.6049** | 0.4745 | 0.5615 | 0.0870 | **0.7657** | 0.4636 | 0.6147 | 116.1s |
+| **Exp-2 (Terpilih)** | `LSTM(48, L2)->BN->Drop(0.35)->Dense(24, L2)->Drop(0.25)`, LR `5e-4` | 28 / 38 | 0.9131 | 0.5989 | **0.4760** | 0.5614 | **0.0854** | 0.7400 | 0.5096 | **0.6248** | 182.6s |
+| **Exp-3** | Stacked `LSTM(64)->LSTM(32)->Dense(24)`, LR `5e-4`, $\alpha=0.55$ | 17 / 27 | 0.9167 | 0.5830 | 0.4744 | 0.5631 | 0.0887 | 0.6971 | **0.5479** | 0.6225 | 202.5s |
+
+![Perbandingan Eksperimen Optimasi LSTM](reports/figures/05_dl_experiments_comparison.png)
+
+**Alasan Pemilihan Konfigurasi Final (`Exp-2`):**  
+`Exp-2` memperoleh skor komposit tertinggi (`0.6193`) karena mencapai **`Val Macro F1` tertinggi (`0.4760`)**, **`Train-Val Gap` terendah (`0.0854`)**, serta **`Avg Recall High + Extreme` tertinggi (`0.6248`)**. Dibandingkan `Exp-1` (yang cenderung condong ke kelas mayoritas `High` namun lemah pada kelas `Extreme` sebesar `0.4636`), kombinasi kapasitas lebih ringkas (`48` unit), `BatchNormalization`, regularisasi `L2(1e-4)`, dan *learning rate* awal `5e-4` pada `Exp-2` mengangkat `Recall Extreme` menjadi `0.5096` tanpa mengorbankan stabilitas generalisasi.
+
+#### 6.3.5 Implementasi & Hasil Evaluasi Model Final (Validation Set 2025)  **[M + O]**
+
+**Framework:** TensorFlow / Keras (`2.21.0`) — Titik awal (*Sanity Check* di `notebooks/04_deep_learning_design.ipynb`):
 ![Kurva Sanity Check Training Awal LSTM](reports/figures/04_dl_sanity_check_curves.png)
 
-**Framework:** TensorFlow / Keras (`2.21.0`) — Implementasi lengkap di `notebooks/04_deep_learning_design.ipynb`.
+**Implementasi Model Final Terpilih (`notebooks/05_deep_learning_optimization.ipynb`):**
 ```python
-model = keras.Sequential([
+reg = regularizers.l2(1e-4)
+final_model = keras.Sequential([
     layers.Input(shape=(7, 32)),
-    layers.LSTM(64, return_sequences=False),
-    layers.Dropout(0.3),
-    layers.Dense(32, activation="relu"),
-    layers.Dropout(0.2),
+    layers.LSTM(48, return_sequences=False, kernel_regularizer=reg),
+    layers.BatchNormalization(),
+    layers.Dropout(0.35),
+    layers.Dense(24, activation="relu", kernel_regularizer=reg),
+    layers.Dropout(0.25),
     layers.Dense(4, activation="softmax"),
-], name="TermalGuard_LSTM")
+], name="Exp2_LSTM_Regularized_BN_L2")
 
-model.compile(
-    optimizer=keras.optimizers.Adam(learning_rate=1e-3),
+final_model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=5e-4),
     loss="sparse_categorical_crossentropy",
     metrics=["accuracy"],
 )
-history = model.fit(
-    X_train_seq, y_train_seq,
-    validation_data=(X_val_seq, y_val_seq),
-    epochs=30, batch_size=64,
-    class_weight=class_weight_dl,
-    callbacks=[f1_cb, early_stop],
-)
 ```
 
-**Hasil Sanity Check Training Awal (Validation Set 2025):**
-- **Status Eksekusi:** Berjalan penuh tanpa error bentuk tensor atau `NaN` selama **23 epoch** (`141.57 detik`).
-- **Konvergensi Loss:** `Train Loss` turun dari `1.0047` → `0.7750`; `Val Loss` turun dari `0.9676` → terbaik **`0.9046`**.
-- **Metrik Awal Validation Set:** `Val Accuracy` = **0.5885 (58.85%)**, `Val Macro F1` = **0.4733** (`Train Macro F1` = `0.5774`, `Gap` = **`0.1041`**), `Recall High (2)` = **0.7236**, `Recall Extreme (3)` = **0.5211**.
-- **Artefak:** Model disimpan ke `models/lstm_initial.keras` dan kurva belajar disimpan ke `reports/figures/04_dl_sanity_check_curves.png`.
+**Perbandingan LSTM Awal (`04`) vs. LSTM Teroptimasi (`05`) pada Validation Set 2025 (`2,513` sekuens):**
+
+| Metrik | LSTM Awal (`04c`) | LSTM Final Teroptimasi (`05`) | Perubahan |
+|---|---|---|---|
+| **Val Accuracy** | 0.5885 (58.85%) | **0.5989 (59.89%)** | **+1.04pp** |
+| **Val Macro F1** | 0.4733 | **0.4760** | **+0.0027** |
+| **Train Macro F1** | 0.5774 | 0.5614 | −0.0160 |
+| **Train-Val Gap** | 0.1041 | **0.0854** | **−0.0187 (Lebih Stabil)** |
+| **Recall High (2)** | 0.7236 | **0.7400** | **+0.0164** |
+| **Recall Extreme (3)** | **0.5211** | 0.5096 | −0.0115 |
+| **Avg Recall High + Extreme** | 0.6224 | **0.6248** | **+0.0024** |
+
+**Classification Report Model Final (`Exp2_LSTM_Regularized_BN_L2`, Validation Set 2025):**
+```
+                    precision    recall  f1-score   support
+
+     Class 0 (Low)       0.28      0.24      0.26       115
+Class 1 (Moderate)       0.55      0.42      0.48       737
+    Class 2 (High)       0.67      0.74      0.70      1400
+ Class 3 (Extreme)       0.42      0.51      0.46       261
+
+          accuracy                           0.60      2513
+         macro avg       0.48      0.48      0.48      2513
+      weighted avg       0.59      0.60      0.59      2513
+```
+- **Artefak Model Final:** `models/lstm_final_optimized.keras`.
 
 #### 6.3.6 Training Process & Diagnosis Optimasi  **[O]**
 
 **Training Time:**  
-[Sebutkan waktu training total, misal: 15 menit]
+- Model Final (`Exp-2`): **182.55 detik** (~3.04 menit) untuk **38 epoch** (*Best Epoch* pada epoch ke-28).  
+- Total seluruh 3 eksperimen optimasi: **501.19 detik** (~8.35 menit).
 
 **Computational Resource:**  
-[CPU / GPU, platform: Local / Google Colab / Kaggle]
+- **Platform:** Local Workstation — Windows 10 (AMD64)  
+- **Processor & Accelerator:** 4 CPU Cores (CPU-only, tanpa GPU/CUDA)  
+- **Memory & Framework:** RAM 14.96 GB, TensorFlow 2.21.0
 
 **Training History Visualization:**
 
-[Insert plot loss dan accuracy/metric per epoch]
+![Kurva Training & Validation Loss serta Metrik Model Final LSTM](reports/figures/05_dl_final_training_curves.png)
 
-**Contoh visualisasi yang WAJIB:**
-1. **Training & Validation Loss** per epoch
-2. **Training & Validation Accuracy/Metric** per epoch
-
-**Analisis Training:**
-- Apakah model mengalami overfitting? [Ya/Tidak, jelaskan]
-- Apakah model sudah converge? [Ya/Tidak, jelaskan]
-- Apakah perlu lebih banyak epoch? [Ya/Tidak, jelaskan]
-- Apakah learning rate sesuai (loss stabil/osilasi/lambat)? [Jelaskan]
+**Analisis & Diagnosis Training:**
+1. **Apakah model mengalami overfitting?**  
+   *Overfitting* berhasil dikendalikan pada tingkat rendah/stabil. Dengan tambahan `BatchNormalization`, regularisasi `L2(1e-4)`, dan `Dropout(0.35 / 0.25)`, **Train-Val Gap Macro F1** turun dari `0.1041` (baseline `04c`) menjadi **`0.0854`** (`Train Macro F1 = 0.5614` vs `Val Macro F1 = 0.4760`), lebih rendah dibanding seluruh model *tree-based* (`XGBoost Tuned: 0.1181`).
+2. **Apakah model sudah converge?**  
+   Ya. Kurva `val_loss` menurun bertahap hingga mencapai titik minimum stabil **`0.9131`** pada **epoch ke-28**, lalu melandai tanpa perbaikan berarti selama 10 epoch berikutnya hingga dihentikan otomatis oleh `EarlyStopping` pada epoch ke-38 (dengan *restored weights* dari epoch ke-28).
+3. **Apakah perlu lebih banyak epoch?**  
+   Tidak. Kapasitas maksimal diset `40` epoch, namun `EarlyStopping(patience=10, min_delta=1e-4)` sudah memicu penghentian pada **epoch ke-38** karena `val_loss` telah jenuh setelah epoch ke-28. Menambah jumlah epoch hanya akan memperpanjang waktu komputasi dan berisiko memicu *overfitting* pada data latih.
+4. **Apakah learning rate sesuai?**  
+   Ya, sangat sesuai. Pemilihan *initial learning rate* `5e-4` pada `Adam` (lebih halus dibanding `1e-3` pada `Exp-1` yang sudah jenuh di epoch ke-10) dipadukan dengan `ReduceLROnPlateau(factor=0.5, patience=4, min_lr=1e-5)` menghasilkan penurunan *loss* yang mulus tanpa osilasi tajam serta memungkinkan konvergensi bertahap hingga epoch ke-28.
 
 #### 6.3.7 Model Summary
 ```
-[Paste model.summary() output atau rangkuman arsitektur]
+Model: "Exp2_LSTM_Regularized_BN_L2"
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Layer (type)                    ┃ Output Shape           ┃       Param # ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ lstm (LSTM)                     │ (None, 48)             │        15,552 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ batch_normalization             │ (None, 48)             │           192 │
+│ (BatchNormalization)            │                        │               │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ dropout (Dropout)               │ (None, 48)             │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ dense (Dense)                   │ (None, 24)             │         1,176 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ dropout_1 (Dropout)             │ (None, 24)             │             0 │
+├─────────────────────────────────┼────────────────────────┼───────────────┤
+│ dense_1 (Dense)                 │ (None, 4)              │           100 │
+└─────────────────────────────────┴────────────────────────┴───────────────┘
+ Total params: 50,870 (198.71 KB)
+ Trainable params: 16,924 (66.11 KB)
+ Non-trainable params: 96 (384.00 B)
+ Optimizer params: 33,850 (132.23 KB)
 ```
 
 ---
