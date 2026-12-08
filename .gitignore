@@ -20,11 +20,11 @@ ENV/
 */.ipynb_checkpoints/
 
 # MODEL CHECKPOINTS & ARTIFACTS
-models/*.h5
-models/*.pkl
-models/*.keras
-models/*.joblib
-!models/.gitkeep
+# models/*.h5
+# models/*.pkl
+# models/*.keras
+# models/*.joblib
+# !models/.gitkeep
 
 # IDE & OPERATING SYSTEM FILES
 .vscode/
