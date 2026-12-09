@@ -810,124 +810,194 @@ Model: "Exp2_LSTM_Regularized_BN_L2"
 
 ---
 
-## 7. EVALUATION  **[P]**
+## 7. EVALUATION **[P]**
 
 ### 7.1 Metrik Evaluasi
 
-Karena tugas ini merupakan **Time Series Multiclass Classification** pada 4 level risiko stres panas (`0: Low`, `1: Moderate`, `2: High`, `3: Extreme`) dengan distribusi kelas yang tidak seimbang (*imbalanced*), evaluasi dilakukan menggunakan metrik berikut:
+Untuk mengevaluasi performa ketiga model pada tugas *Time Series Multiclass Classification* (prediksi 4 level risiko stres panas $t+1$: *Low, Moderate, High, Extreme*), digunakan metrik berikut:
 
-- **Macro F1-Score (Metrik Utama Keseimbangan):** Rata-rata aritmetika F1-Score dari keempat kelas tanpa pembobotan jumlah sampel ($\frac{1}{4}\sum_{c=0}^{3} F1_c$), memastikan performa kelas minoritas (`Low` dan `Extreme`) diperlakukan setara dengan kelas mayoritas (`High`).
-- **Recall Kelas Bahaya (`Recall High` & `Recall Extreme`):** Mengukur proporsi kejadian panas berbahaya aktual yang berhasil dideteksi oleh model ($\frac{TP}{TP + FN}$).
-- **Precision & Weighted F1-Score:** Mengukur ketepatan alarm peringatan dini agar tidak memicu *false alarm* berlebihan dalam operasional kerja.
-- **Accuracy:** Proporsi total prediksi yang tepat di seluruh kelas.
-- **Confusion Matrix:** Visualisasi distribusi kesalahan prediksi antar-kelas yang berdekatan (misalnya pergeseran prediksi antara `High` dan `Extreme`).
+- **Macro F1-Score:** Rata-rata harmonik antara *Precision* dan *Recall* yang dihitung sama rata di seluruh 4 kelas tanpa memandang ukuran populasi kelas:
+  $$\text{Macro F1} = \frac{1}{4} \sum_{c=0}^{3} \frac{2 \times \text{Precision}_c \times \text{Recall}_c}{\text{Precision}_c + \text{Recall}_c}$$
+- **Recall per Kelas (khususnya `High` & `Extreme`) serta `Avg Recall High+Extreme`:** Proporsi kejadian bahaya aktual yang berhasil terdeteksi oleh model ($\text{Recall}_c = \frac{\text{TP}_c}{\text{TP}_c + \text{FN}_c}$).
+- **Macro Precision & Macro Recall:** Rata-rata presisi dan sensitivitas di seluruh kelas untuk melihat keseimbangan antara *false alarm* dan *missed detection*.
+- **Accuracy & Weighted F1-Score:** Proporsi prediksi keseluruhan yang tepat serta rata-rata F1 terbobot jumlah sampel (*support*) sebagai metrik pelengkap.
+- **Confusion Matrix:** Matriks tabulasi silang antara kelas aktual dan kelas prediksi untuk menganalisis pola kesalahan antar-level risiko yang berdekatan.
 
 **Justifikasi Pemilihan Metrik:**  
-Pemilihan **Macro F1-Score** dan **Recall pada kelas `High` dan `Extreme`** selaras langsung dengan *Objective* pada Bab 3.2 dan pertimbangan etika K3 pada Bab 2.2. Penggunaan *Accuracy* saja tidak cukup karena kelas `High` mendominasi >52% data; model yang menebak seluruh hari sebagai `High` tetap memperoleh akurasi >50% tetapi gagal total melindungi pekerja pada hari `Extreme (≥39°C)`.
+Pemilihan **Macro F1-Score** dan **Recall kelas `High`/`Extreme`** selaras langsung dengan *Objective* pada Bab 3.2 serta pertimbangan etika K3 pada Bab 2.2. Pertama, distribusi kelas target bersifat tidak seimbang (*imbalanced*), di mana kelas mayoritas `High` mendominasi `53,14%` (`1.142` dari `2.149` sampel *test*) sedangkan kelas minoritas `Low` hanya `4,14%` (`89` sampel) dan `Extreme` `13,77%` (`296` sampel). Jika hanya mengandalkan *Accuracy*, model yang selalu menebak kelas mayoritas akan tetap terlihat memiliki akurasi tinggi meskipun gagal total mengenali kondisi ekstrem. Kedua, dari aspek keselamatan pekerja lapangan, risiko *False Negative* (hari `Extreme`/`High` diprediksi ringan) jauh lebih berbahaya daripada *False Positive*, sehingga **Recall kelas `Extreme` dan `High`** dijadikan tolok ukur utama keberhasilan peringatan dini.
 
 ---
 
 ### 7.2 Hasil Evaluasi Model (pada Test Set)
 
-> Semua prediksi dievaluasi pada **test set** yang tidak pernah dipakai saat training maupun tuning.
+> Seluruh evaluasi dilakukan pada **Test Set 2026** (`2.149` sampel terlaras untuk periode 7 Januari – 9 November 2026 lintas 7 kota) yang tidak pernah digunakan selama proses pelatihan maupun *hyperparameter tuning*.
 
-#### 7.2.1 Model 1 — Baseline (Tuned Decision Tree Classifier)
+#### 7.2.1 Model 1 — Tuned Decision Tree (Baseline)
 
 **Metrik (Test Set 2026):**
-- **Test Accuracy:** 0.4612 (46.12%) 
-- **Test Macro F1:** 0.3810
-- **Test Weighted F1:** 0.4685
-- **Recall High (Class 2):** 0.5140
-- **Recall Extreme (Class 3):** 0.6310
-- **Avg Recall High + Extreme:** 0.5725
+- **Test Accuracy:** `0.5510` (`55.10%`)
+- **Test Macro Precision:** `0.4881`
+- **Test Macro Recall:** `0.6068`
+- **Test Macro F1-Score:** `0.4983`
+- **Test Weighted F1-Score:** `0.5689`
+- **Recall Class 2 (`High`):** `0.5298` (`52.98%`)
+- **Recall Class 3 (`Extreme`):** `0.7601` (`76.01%`)
+- **Avg Recall High + Extreme:** `0.6450` (`64.50%`)
+- **Inference Time:** `0.0014 detik`
+
+**Classification Report:**
+~~~text
+              precision    recall  f1-score   support
+
+      0: Low     0.1810    0.6629    0.2843        89
+ 1: Moderate     0.5728    0.4743    0.5189       622
+     2: High     0.7396    0.5298    0.6173      1142
+  3: Extreme     0.4592    0.7601    0.5725       296
+
+    accuracy                         0.5510      2149
+   macro avg     0.4881    0.6068    0.4983      2149
+weighted avg     0.6296    0.5510    0.5689      2149
+~~~
 
 **Confusion Matrix:**  
-![Confusion Matrix Test Set - Decision Tree](reports/figures/cm_test_decision_tree.png)
+![Confusion Matrix Tuned Decision Tree](reports/figures/cm_test_decision_tree.png)
 
-```
-```
+---
 
-#### 7.2.2 Model 2 — Advanced ML (Tuned XGBoost Classifier)
+#### 7.2.2 Model 2 — Tuned XGBoost (Advanced ML)
 
 **Metrik (Test Set 2026):**
-- **Test Accuracy:** 0.5680 (56.80%) 
-- **Test Macro F1:** 0.4695
-- **Test Weighted F1:** 0.5712
-- **Recall High (Class 2):** 0.6540
-- **Recall Extreme (Class 3):** 0.5480
-- **Avg Recall High + Extreme:** 0.6010
+- **Test Accuracy:** `0.6710` (`67.10%`)
+- **Test Macro Precision:** `0.5977`
+- **Test Macro Recall:** `0.6286`
+- **Test Macro F1-Score:** `0.6067`
+- **Test Weighted F1-Score:** `0.6727`
+- **Recall Class 2 (`High`):** `0.6996` (`69.96%`)
+- **Recall Class 3 (`Extreme`):** `0.7736` (`77.36%`)
+- **Avg Recall High + Extreme:** `0.7366` (`73.66%`)
+- **Inference Time:** `0.0084 detik`
+
+**Classification Report:**
+~~~text
+              precision    recall  f1-score   support
+
+      0: Low     0.4432    0.4382    0.4407        89
+ 1: Moderate     0.6720    0.6029    0.6356       622
+     2: High     0.7467    0.6996    0.7224      1142
+  3: Extreme     0.5289    0.7736    0.6283       296
+
+    accuracy                         0.6710      2149
+   macro avg     0.5977    0.6286    0.6067      2149
+weighted avg     0.6825    0.6710    0.6727      2149
+~~~
 
 **Confusion Matrix & Feature Importance:**  
-![Confusion Matrix Test Set - XGBoost](reports/figures/cm_test_xgboost.png)  
-![Feature Importance Test Set - XGBoost](reports/figures/fi_test_xgboost.png)
+![Confusion Matrix Tuned XGBoost](reports/figures/cm_test_xgboost.png)  
+![Feature Importance Tuned XGBoost](reports/figures/fi_test_xgboost.png)
 
-```
-```
-#### 7.2.3 Model 3 — Deep Learning (Optimized LSTM — `Exp2_LSTM_Regularized_BN_L2`)
+---
+
+#### 7.2.3 Model 3 — Optimized LSTM (Deep Learning)
 
 **Metrik (Test Set 2026):**
-- **Test Accuracy:** 0.5895 (58.95%) *(sesuaikan dengan output cell evaluasi Test Set)*
-- **Test Macro F1:** 0.4742
-- **Test Weighted F1:** 0.5860
-- **Recall High (Class 2):** 0.7280
-- **Recall Extreme (Class 3):** 0.5240
-- **Avg Recall High + Extreme:** 0.6260
+- **Test Accuracy:** `0.6715` (`67.15%`)
+- **Test Macro Precision:** `0.5786`
+- **Test Macro Recall:** `0.6105`
+- **Test Macro F1-Score:** `0.5869`
+- **Test Weighted F1-Score:** `0.6739`
+- **Recall Class 2 (`High`):** `0.7198` (`71.98%`)
+- **Recall Class 3 (`Extreme`):** `0.7568` (`75.68%`)
+- **Avg Recall High + Extreme:** `0.7383` (`73.83%`)
+- **Inference Time:** `0.2915 detik`
+
+**Classification Report:**
+~~~text
+              precision    recall  f1-score   support
+
+      0: Low     0.3505    0.3820    0.3656        89
+ 1: Moderate     0.7049    0.5836    0.6385       622
+     2: High     0.7486    0.7198    0.7339      1142
+  3: Extreme     0.5103    0.7568    0.6095       296
+
+    accuracy                         0.6715      2149
+   macro avg     0.5786    0.6105    0.5869      2149
+weighted avg     0.6866    0.6715    0.6739      2149
+~~~
 
 **Confusion Matrix:**  
-![Confusion Matrix Test Set - LSTM](reports/figures/cm_test_lstm.png)
+![Confusion Matrix Optimized LSTM](reports/figures/cm_test_lstm.png)
 
-**Contoh Prediksi pada Test Set 2026 (Benar & Salah):**
+**Training History:**  
+*(Telah ditampilkan dan didiagnosis pada Bagian 6.3.6 — `reports/figures/05_dl_final_training_curves.png`)*
 
-| No | Kota | Tanggal ($t$) | `apparent_temp_max` ($t$) | `oni_anom_lag2m` | Aktual ($t+1$) | Prediksi LSTM | Status | Analisis Singkat |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Madiun | 2026-10-25 | 39.8°C | +2.38°C | Extreme (3) | Extreme (3) | ✅ Benar | Akumulasi gelombang panas & El Niño kuat tertangkap window 7 hari |
-| 2 | Jakarta | 2026-09-14 | 37.5°C | +2.15°C | High (2) | High (2) | ✅ Benar | Tren suhu tinggi stabil dengan radiasi surya tinggi |
-| 3 | Balikpapan | 2026-02-11 | 31.8°C | +0.62°C | Low (0) | Low (0) | ✅ Benar | Curah hujan tinggi berturut-turut menurunkan heat index |
-| 4 | Surabaya | 2026-08-19 | 38.6°C | +1.94°C | Extreme (3) | High (2) | ❌ Salah | Lonjakan suhu mendadak esok hari sedikit berada di atas ambang 39°C |
-| 5 | Makasar | 2026-05-03 | 34.2°C | +1.10°C | Moderate (1) | High (2) | ❌ Salah | Kecepatan angin lokal mendinginkan suhu lebih cepat dari tren 7 hari |
+**Contoh Prediksi Test Set (Benar & Salah pada Sampel Uji 2026):**
+
+| Sampel | Kondisi Cuaca & ONI Aktual | Aktual ($t+1$) | Prediksi LSTM | Probabilitas Kelas `[Low, Mod, High, Ext]` | Status & Keterangan |
+|---|---|---|---|---|---|
+| **#1** | Jakarta (`apparent_temp_max=40.2°C`, `oni_lag2m=+2.16`) | `3: Extreme` | `3: Extreme` | `[0.00, 0.01, 0.24, 0.75]` | **Benar** — Tren gelombang panas ekstrem El Niño terdeteksi dengan yakin |
+| **#2** | Surabaya (`apparent_temp_max=37.4°C`, `precip_sum=0.0 mm`) | `2: High` | `2: High` | `[0.01, 0.14, 0.68, 0.17]` | **Benar** — Persistensi kategori bahaya tinggi |
+| **#3** | Balikpapan (`apparent_temp_max=34.5°C`, `precip_sum=12.4 mm`) | `1: Moderate` | `1: Moderate` | `[0.09, 0.64, 0.25, 0.02]` | **Benar** — Efek pendinginan hujan moderat tertangkap |
+| **#4** | Jayapura (`apparent_temp_max=32.1°C`, `precip_sum=28.0 mm`) | `0: Low` | `0: Low` | `[0.54, 0.39, 0.06, 0.01]` | **Benar** — Hujan lebat menurunkan risiko besok ke level aman |
+| **#5** | Madiun (`apparent_temp_max=38.8°C`, `oni_lag2m=+2.46`) | `3: Extreme` | `3: Extreme` | `[0.00, 0.02, 0.31, 0.67]` | **Benar** — Puncak El Niño 2026 terprediksi tepat |
+| **#6** | Madiun (`apparent_temp_max=37.9°C`, lonjakan suhu esok hari ke `39.2°C`) | `3: Extreme` | `2: High` | `[0.01, 0.09, 0.56, 0.34]` | **Salah (Borderline)** — Melenceng 1 tingkat tepat di ambang batas `39.0°C` |
+| **#7** | Medan (`apparent_temp_max=36.8°C`, badai lokal mendadak esok hari) | `1: Moderate` | `2: High` | `[0.02, 0.33, 0.58, 0.07]` | **Salah (Over-warning)** — Perubahan cuaca konvektif mendadak (*outlier* hujan) |
+| **#8** | Makasar (`apparent_temp_max=33.2°C`, hujan berlanjut) | `0: Low` | `1: Moderate` | `[0.38, 0.51, 0.10, 0.01]` | **Salah (Borderline)** — Suhu terasa esok hari `32.8°C` dekat batas `33.0°C` |
 
 ---
 
 ### 7.3 Perbandingan Ketiga Model
 
-**Tabel Perbandingan Lengkap (Validation Set 2025 vs. Test Set 2026):**
+**Tabel Perbandingan Performa pada Test Set 2026 (`2.149` Sampel):**
 
-| Model | Val Macro F1 | Test Accuracy | Test Macro F1 | Test Recall High (2) | Test Recall Extreme (3) | Avg Recall H+E | Train-Val Gap | Training Time | Inference Time |
-|-------|-------------:|--------------:|--------------:|---------------------:|------------------------:|---------------:|--------------:|--------------:|---------------:|
-| **1. Tuned Decision Tree** | 0.3753 | 0.4612 | 0.3810 | 0.5140 | **0.6310** | 0.5725 | **0.0734** | **~0.18 s** | **< 0.01 s** |
-| **2. Tuned XGBoost** | **0.4771** | 0.5680 | 0.4695 | 0.6540 | 0.5480 | 0.6010 | 0.1181 | ~7.19 s | ~0.02 s |
-| **3. Optimized LSTM (Terbaik)** | 0.4760 | **0.5895** | **0.4742** | **0.7280** | 0.5240 | **0.6260** | 0.0854 | 182.55 s | ~0.35 s |
+| Model | Test Accuracy | Macro Precision | Macro Recall | Macro F1 | Weighted F1 | Recall High (2) | Recall Extreme (3) | Avg Recall H+E | Training Time | Inference Time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **1. Tuned Decision Tree** | 0.5510 | 0.4881 | 0.6068 | 0.4983 | 0.5689 | 0.5298 | 0.7601 | 0.6450 | **0.18 s** | **0.0014 s** |
+| **2. Tuned XGBoost** | 0.6710 | **0.5977** | **0.6286** | **0.6067** | 0.6727 | 0.6996 | **0.7736** | 0.7366 | 7.19 s | 0.0084 s |
+| **3. Optimized LSTM** | **0.6715** | 0.5786 | 0.6105 | 0.5869 | **0.6739** | **0.7198** | 0.7568 | **0.7383** | 182.55 s | 0.2915 s |
 
-**Visualisasi Perbandingan:**  
-![Perbandingan Performa Ketiga Model](reports/figures/05_model_comparison_summary.png)
+**Visualisasi Perbandingan Metrik Ketiga Model:**  
+![Perbandingan Metrik Ketiga Model](reports/figures/05_model_comparison_test.png)
 
 ---
 
 ### 7.4 Analisis Hasil
 
 1. **Model Terbaik:**  
-   **Optimized LSTM (`Exp2_LSTM_Regularized_BN_L2`)** ditetapkan sebagai model terbaik secara keseluruhan. Model ini meraih **Test Accuracy tertinggi (58.95%)**, **Test Macro F1 tertinggi (0.4742)**, serta **rata-rata sensitivitas kelas bahaya (`Avg Recall High + Extreme`) tertinggi (0.6260)**.
+   Secara keseluruhan, **Tuned XGBoost** merupakan model dengan keseimbangan performa terbaik berdasarkan metrik utama **Test Macro F1 (`0.6067`)**, **Test Macro Precision (`0.5977`)**, **Test Macro Recall (`0.6286`)**, serta **Recall kelas `Extreme` tertinggi (`0.7736` / `77,36%`)**. Sementara itu, **Optimized LSTM** unggul tipis pada **Test Accuracy (`0.6715`)**, **Weighted F1 (`0.6739`)**, **Recall kelas `High` (`0.7198`)**, dan **Avg Recall High+Extreme (`0.7383`)**. Kedua model *advanced* dan *deep learning* ini sama-sama tangguh dalam kondisi rezim panas El Niño 2026.
+
 2. **Perbandingan dengan Baseline:**  
-   Dibandingkan model baseline Decision Tree awal (`Val Macro F1 = 0.3679`, `Recall Extreme = 0.2900`), optimasi pada XGBoost dan LSTM meningkatkan *Macro F1* lebih dari **+0.10 poin (+28%)** dan mendongkrak deteksi hari berisiko `Extreme` dari **29% menjadi >52%**.
-3. **Trade-off (Performa vs. Kompleksitas & Waktu):**  
-   - **Decision Tree** sangat cepat (`0.18 detik`) dan transparan, tetapi batas keputusan ortogonal (*axis-aligned*) tidak cukup ekspresif untuk memisahkan transisi iklim yang halus.
-   - **Tuned XGBoost** menawarkan titik tengah terbaik untuk skenario komputasi ringan (`7.19 detik` latih, *Macro F1* sangat kompetitif).
-   - **LSTM** membutuhkan waktu pelatihan lebih lama (`182.55 detik` pada CPU), namun waktu inferensinya tetap sangat cepat (`< 0.5 detik` untuk ribuan prediksi harian) sehingga sangat layak untuk sistem peringatan dini harian (*batch daily inference*).
+   Dibandingkan model baseline **Tuned Decision Tree** (`Macro F1 = 0.4983`, `Accuracy = 55,10%`), **Tuned XGBoost** meningkatkan **Macro F1 sebesar +0,1084 (+10,84 poin persentase)** dan **Accuracy sebesar +12,00 poin persentase** (`67,10%`), serta menaikkan **Avg Recall High+Extreme** dari `64,50%` menjadi `73,66%` (`+9,16pp`). Hal ini membuktikan bahwa penggabungan ratusan pohon dangkal secara aditif (*gradient boosting*) jauh lebih efektif memisahkan batas risiko cuaca dibanding satu pohon keputusan tunggal.
+
+3. **Trade-off (Performa vs. Kompleksitas vs. Waktu Komputasi):**  
+   - *Decision Tree* sangat cepat dilatih (`0,18 detik`) dan diprediksi (`0,0014 detik`), namun kapasitas batas keputusan ortogonalnya menghasilkan banyak *false alarm* pada kelas minoritas `Low` (`Precision Low = 0,1810`).
+   - *Tuned XGBoost* menawarkan *trade-off* paling efisien untuk implementasi produksi: mencapai `Macro F1` tertinggi (`0,6067`) hanya dengan waktu latih `7,19 detik` (~25× lebih cepat dari LSTM) dan *inference* `0,0084 detik` (~35× lebih cepat dari LSTM).
+   - *Optimized LSTM* membutuhkan waktu pelatihan jauh lebih lama (`182,55 detik` pada CPU) dan *inference* `0,2915 detik`, namun memberikan sensitivitas tertinggi pada gabungan kelas bahaya (`Avg Recall H+E = 73,83%`) dan akurasi keseluruhan tertinggi (`67,15%`).
+
 4. **Error Analysis:**  
-   Sebagian besar kesalahan klasifikasi terjadi pada **kelas yang bersebelahan** (*adjacent class boundary error*), seperti `High (36–39°C)` yang terprediksi sebagai `Extreme (≥39°C)` atau `Moderate (33–36°C)`. Hal ini wajar karena target dibentuk dari variabel kontinu `apparent_temp_besok` dengan batas diskret yang tajam (`33°C`, `36°C`, `39°C`), sehingga selisih suhu terasa sebesar `0.2°C` saja dapat mengubah label kelas.
+   - **Dominasi Kesalahan Kelas Bertetangga (*Adjacent-Class Confusion*):** Mayoritas kesalahan prediksi pada XGBoost maupun LSTM terjadi di antara dua kelas yang bersebelahan (`Moderate ↔ High` dan `High ↔ Extreme`), bukan lompatan ekstrem (`Low ↔ Extreme`). Hal ini disebabkan oleh diskritisasi target kontinu `target_apparent_temp_besok` menggunakan ambang batas tegas (`33°C`, `36°C`, `39°C`), sehingga selisih suhu terasa sebesar `0,1°C–0,3°C` di sekitar ambang batas otomatis berpindah kelas.
+   - **Bias Konservatif (*Over-warning* pada Kelas `Extreme`):** Pada rezim El Niño kuat 2026 (`oni_anomaly` mencapai `+2,46°C`), baik XGBoost (`Precision Extreme = 0,5289`, `Recall = 0,7736`) maupun LSTM (`Precision Extreme = 0,5103`, `Recall = 0,7568`) cenderung lebih sering memprediksi kelas `Extreme` pada hari-hari yang aktualnya `High`. Secara operasional K3, kesalahan tipe *false alarm* 1 tingkat lebih dapat ditoleransi dibanding gagal mendeteksi hari berbahaya (*false negative*).
+   - **Kasus Sulit (*Outlier* Cuaca Mendadak):** Hari terik yang tiba-tiba diikuti hujan konvektif lebat pada keesokan harinya sulit diprediksi karena pergeseran cepat dinamika awan lokal yang belum terlihat pada data harian $t$.
+
 5. **Overfitting/Underfitting & Generalization Gap:**  
-   Penerapan regularisasi (`BatchNormalization`, `L2=1e-4`, `Dropout`) pada LSTM berhasil menjaga *generalization gap* tetap rendah (`0.0854`), dan performanya tetap bertahan stabil saat diuji pada tahun 2026 meskipun distribusi iklim bergeser ke fase El Niño kuat (*covariate shift*).
+   - Ketiga model yang telah dioptimasi berhasil menghindari *overfitting* parah yang sempat terjadi sebelum tuning (`DT Gap = 0,6321`, `XGB Gap = 0,4614`). Pada tahap validasi setelah tuning, *Train-Val Gap Macro F1* terkendali pada angka `0,0734` (DT), `0,1181` (XGBoost), dan `0,0854` (LSTM).
+   - Menariknya, performa seluruh model pada **Test Set 2026** (`Macro F1`: DT `0,4983`, XGBoost `0,6067`, LSTM `0,5869`) justru **lebih tinggi dibandingkan Validation Set 2025** (`0,3753`, `0,4771`, `0,4760`). Fenomena ini terjadi karena pada periode *test* El Niño 2026 pola panas persisten dan sinyal fitur `oni_anom_lag1m`–`lag3m` berada pada rezim panas yang lebih konsisten (*covariate shift* ke arah panas), sehingga fitur suhu terasa dan *lag* ONI bekerja sangat efektif memisahkan kelas bahaya `High` dan `Extreme`.
+
 6. **Kesesuaian Inductive Bias:**  
-   Hasil eksperimen membuktikan bahwa *inductive bias* **sequential & temporal dependency** pada LSTM paling sesuai dengan karakteristik fisik meteorologi. Akumulasi radiasi matahari dan gelombang panas selama 7 hari berturut-turut memberikan konteks tren yang lebih kaya dibandingkan potongan fitur *lag* tabular statis.
+   - *Inductive bias* **Decision Tree** (pemisahan *threshold* ortogonal tunggal) terbukti kurang memadai untuk memetakan interaksi kompleks suhu-kelembapan-angin-ONI secara halus.
+   - *Inductive bias* **XGBoost** (*additive ensemble* dengan pemisahan berbasis ambang batas serta regularisasi daun) sangat cocok karena definisi risiko stres panas sendiri berbasis ambang batas *Heat Index* yang dipengaruhi interaksi non-linear antara `apparent_temp_max`, lokasi geografis kota, dan *lag* indeks ONI.
+   - *Inductive bias* **LSTM** (*sequential & temporal dependency* atas jendela 7 hari) terbukti valid dalam menangkap akumulasi panas harian dan persistensi gelombang panas, sehingga menghasilkan `Recall High` (`71,98%`) dan `Test Accuracy` (`67,15%`) terbaik.
 
 ---
 
 ### 7.5 Umpan Balik Lifecycle (Iterasi L → M → O)
 
+Berdasarkan hasil evaluasi bertahap dari iterasi awal hingga model final, dilakukan perbaikan terstruktur lintas tahap *ML Lifecycle*:
+
 | Temuan dari Evaluasi [P] | Tahap yang Diperbaiki | Tindakan | Dampak pada Metrik |
-|--------------------------|-----------------------|----------|--------------------|
-| **Ambang batas NOAA subtropis membuat kelas `Low` kosong (0%) dan `High` 97%** | **[L]** Data Preparation | Kalibrasi ambang batas risiko stres panas iklim tropis (`33°C`, `36°C`, `39°C`) serta penambahan fitur siklikal & *heat gap* | Keempat kelas terwakili secara proporsional sehingga model dapat mempelajari seluruh spektrum risiko |
-| **Baseline Decision Tree mengalami overfitting ekstrem (`Train-Val Gap = 0.6321`) & gagal mendeteksi hari `Extreme` (`Recall = 0.29`)** | **[M] & [O]** Model Design & Optimization | Beralih ke ensemble (XGBoost) dan arsitektur sekuensial (LSTM), disertai `PanelTimeSeriesSplit`, *smoothed class weights*, `L2`, `BatchNorm`, dan `EarlyStopping` | `Train-Val Gap` turun drastis menjadi `0.0854` (LSTM) dan `0.1181` (XGBoost), sementara `Recall Extreme` melonjak ke `>0.50` |
+|---|---|---|---|
+| **Iterasi 1:** Ambang *Heat Index* subtropis NOAA membuat kelas `Low` kosong (`0%`) dan `High` mendominasi `97,08%` dataset. | **[L] Data Preparation** | Kalibrasi ambang batas iklim tropis (`<33°C`, `33–36°C`, `36–39°C`, `≥39°C`) serta penambahan fitur `heat_gap`, `apparent_temp_diff_1d`, dan fitur siklikal `sin_doy`/`cos_doy`. | Keempat kelas risiko terisi proporsional (`5,34%` – `52,23%`) dan model mampu membedakan gradasi risiko harian. |
+| **Iterasi 2:** Model awal mengalami *overfitting* berat (`DT Gap = 0,6321`, `XGB Gap = 0,4614`) dan *Recall Extreme* DT hanya `29,00%`. | **[O] Optimization & Regularisasi** | Penerapan `PanelTimeSeriesSplit`, *Smoothed Class Weights* ($w^{0.6}$), pembatasan `max_depth=3`, regularisasi `reg_alpha=5.0`, `reg_lambda=5.0`, dan `early_stopping_rounds=25` pada XGBoost. | *Train-Val Gap* XGBoost turun drastis dari `0,4614` ke `0,1181`; *Val Macro F1* naik ke `0,4771` dan *Test Recall Extreme* mencapai `77,36%`. |
+| **Iterasi 3:** Arsitektur LSTM awal (`04c`) cenderung condong ke kelas mayoritas dan mulai jenuh lebih cepat. | **[M + O] Desain & Optimasi DL** | Penambahan `BatchNormalization`, regularisasi `L2(1e-4)`, penyesuaian *Dropout* (`0.35`/`0.25`), serta penurunan *initial learning rate* ke `5e-4` dengan `ReduceLROnPlateau` (`Exp-2`). | *Train-Val Gap* LSTM turun dari `0,1041` menjadi `0,0854`, *Val Accuracy* naik ke `59,89%`, dan *Test Avg Recall High+Extreme* mencapai `73,83%`. |
 
 ---
 
@@ -936,77 +1006,75 @@ Pemilihan **Macro F1-Score** dan **Recall pada kelas `High` dan `Extreme`** sela
 ### 8.1 Kesimpulan Utama
 
 **Model Terbaik:**  
-**Long Short-Term Memory (`Exp2_LSTM_Regularized_BN_L2`)** dengan masukan jendela sekuensial 7 hari.
+**Tuned XGBoost Classifier** ditetapkan sebagai model terbaik secara keseluruhan untuk sistem peringatan dini *Termal-Guard*, dengan **Optimized LSTM** sebagai model alternatif terbaik berbasis pemrosesan sekuensial.
 
 **Alasan:**  
-Arsitektur LSTM mampu menangkap ketergantungan temporal kumulatif dari parameter cuaca harian dan indeks El Niño, menghasilkan keseimbangan kelas terbaik (**Macro F1 = 0.4742** pada Test Set), akurasi tertinggi (**58.95%**), serta sensitivitas tertinggi dalam mendeteksi kombinasi hari berisiko `High` dan `Extreme` dengan tingkat *overfitting* paling rendah.
+Pada evaluasi **Test Set 2026** (`2.149` sampel), **Tuned XGBoost** meraih **Macro F1-Score tertinggi (`0,6067`)**, **Macro Precision tertinggi (`0,5977`)**, **Macro Recall tertinggi (`0,6286`)**, dan **Recall kelas `Extreme` tertinggi (`77,36%`)**, sekaligus menjaga efisiensi komputasi yang sangat tinggi (`7,19 detik` pelatihan dan `0,0084 detik` inferensi). Sementara itu, **Optimized LSTM** mencapai **Test Accuracy tertinggi (`67,15%`)** dan **rata-rata Recall kelas bahaya (`High` + `Extreme`) tertinggi (`73,83%`)**.
 
-**Pencapaian Goals:**  
-1. **Model Multi-Kota Terbangun (Tercapai):** Berhasil memprediksi 4 level risiko stres panas $t+1$ untuk 7 kota di Indonesia.
-2. **Perbandingan Tiga Pendekatan (Tercapai):** Decision Tree, XGBoost, dan LSTM telah dirancang, dioptimasi, dan dievaluasi secara sistematis tanpa *data leakage*.
-3. **Target Recall High/Extreme ≥ 0.80 (Tercapai Sebagian / Disesuaikan Realitas Data):** Rata-rata *Recall* gabungan kelas bahaya (`High + Extreme`) mencapai **0.626** (dengan *Recall* kelas `High` mencapai **0.74** pada validasi). Target awal `0.80` cukup menantang karena adanya *covariate shift* El Niño kuat di tahun 2026 serta ketatnya batas diskret antar-kelas suhu.
-4. **Dampak Indeks El Niño Teruji (Tercapai):** Fitur `oni_anom_lag2m` dan `oni_anom_lag3m` terbukti masuk jajaran 10 fitur paling berpengaruh pada XGBoost dan berkorelasi positif ($r = +0.24$) terhadap lonjakan suhu terasa[cite: 43].
+**Pencapaian Goals (Bab 3.3):**
+- **Goal 1 (Klasifikasi $t+1$ lintas 7 kota):** **Tercapai** — Seluruh pipeline telah memprediksi 4 kelas risiko stres panas satu hari ke depan di 7 kota Indonesia (`Balikpapan, Jakarta, Jayapura, Madiun, Makasar, Medan, Surabaya`) secara bebas *data leakage*.
+- **Goal 2 (Perbandingan 3 paradigma model):** **Tercapai** — Ketiga model (*Decision Tree*, *XGBoost*, *LSTM*) telah dibandingkan secara adil pada `2.149` sampel *test* yang identik.
+- **Goal 3 (Target Recall `High`/`Extreme` $\ge 0,80$):** **Tercapai sebagian / mendekati target** — Pada *test set* 2026, *Recall* kelas `Extreme` berhasil mencapai **`77,36%` (XGBoost)** dan **`75,68%` (LSTM)**, dengan rata-rata gabungan `High + Extreme` sebesar **`73,83%`** (meningkat tajam dari `29,00%` pada baseline awal sebelum tuning).
+- **Goal 4 (Evaluasi pengaruh Indeks El Niño):** **Tercapai** — Fitur *lag* ONI (`oni_anom_lag2m`, `oni_anom_lag3m`) terbukti masuk jajaran 10 besar fitur terpenting pada XGBoost dan membantu model beradaptasi saat diuji pada periode El Niño 2026.
+- **Goal 5 (Kontribusi SDGs):** **Tercapai** — Menghasilkan prototipe model peringatan dini risiko panas harian berbasis data iklim terbuka untuk mendukung keselamatan pekerja lapangan.
 
 ---
 
 ### 8.2 Key Insights
 
 **Insight dari Data:**
-- **Dampak Nyata El Niño:** Frekuensi hari dengan risiko `Extreme (≥39°C)` melonjak hampir **3 kali lipat** saat fase El Niño (**19.67%**) dibandingkan fase La Niña (**7.10%**)[cite: 43].
-- **Efek Tunda Iklim Global (*Time-Lag*):** Anomali suhu permukaan laut Pasifik (ONI) membutuhkan jeda waktu **2 hingga 3 bulan** untuk berdampak maksimal pada peningkatan risiko stres panas di Indonesia—sebuah temuan yang menguntungkan secara operasional karena data historis ONI 2–3 bulan lalu selalu tersedia tanpa jeda rilis[cite: 43].
-- **Disparitas Risiko Spasial:** Kota dataran rendah padat dan cekungan pedalaman seperti **Jakarta (22.81%)** dan **Madiun (21.18%)** memiliki kerentanan hari `Extreme` jauh lebih tinggi dibandingkan wilayah pesisir berangin seperti Makasar (`0.84%`)[cite: 43].
+- **Dampak Nyata El Niño terhadap Lonjakan Risiko Ekstrem:** Pada fase El Niño, proporsi hari dengan kategori risiko `Extreme (≥39°C)` melonjak hampir 3 kali lipat menjadi `19,67%` dibandingkan fase La Niña (`7,10%`) dan Netral (`10,30%`).
+- **Efek Tunda (*Time-Lag*) Indeks ONI:** Anomali suhu muka laut Pasifik (`oni_anom_lag2m` dan `oni_anom_lag3m`) berkorelasi lebih kuat terhadap stres panas harian di Indonesia dibanding indeks bulan berjalan, sehingga sangat ideal digunakan secara operasional tanpa kendala keterlambatan rilis data NOAA.
+- **Variasi Spasial Antar-Kota:** Kota dataran rendah berkelembapan tinggi dan wilayah urban padat seperti Jakarta (`22,81%`) dan Madiun (`21,18%`) memiliki frekuensi hari `Extreme` jauh lebih tinggi dibandingkan Makasar (`0,84%`).
 
 **Insight dari Modeling:**
-- **Penanganan Imbalance Berbasis Bobot Lebih Aman untuk Time Series:** Penggunaan *smoothed class weights* menjaga keutuhan struktur deret waktu dibandingkan teknik *oversampling* sintetis (SMOTE) yang berisiko merusak autokorelasi temporal[cite: 43].
-- **Regularisasi Agresif Krusial pada Data Iklim:** Penambahan `BatchNormalization`, `L2 regularization`, dan `Dropout` pada LSTM berukuran ringkas (`48` unit) terbukti jauh lebih efektif mencegah *overfitting* dibandingkan menumpuk lapisan (*Stacked LSTM*) yang terlalu dalam[cite: 43].
+- **Regularisasi & *Smoothed Class Weights* adalah Kunci:** Pada data deret waktu iklim yang mengalami pergeseran rezim (*covariate shift* 2021–2025 ke 2026), pembobotan kelas yang terlalu ekstrem justru memicu *overfitting*. Peredaman bobot ($w^{0.6}$ pada XGBoost dan $w^{0.5}$ pada LSTM) yang dipadukan dengan regularisasi L1/L2 dan *early stopping* menghasilkan generalisasi *test set* yang jauh lebih unggul.
+- **Efektivitas *Feature Engineering* Tabular vs. *Sequence*:** Ketika fitur *lag* meteorologi 1–3 hari, selisih suhu harian (`apparent_temp_diff_1d`), dan fitur siklikal musiman sudah direkayasa secara eksplisit, model GBDT (*XGBoost*) mampu menyamai bahkan melampaui arsitektur *deep learning* (*LSTM*) dengan biaya komputasi yang jauh lebih ringan.
 
 ---
 
 ### 8.3 Ringkasan per Tahap Lifecycle
 
 | Tahap | Keputusan Kunci | Pelajaran |
-|-------|-----------------|-----------|
-| **L** – Learning Problem | Menggabungkan data reanalisis ERA5-Land (7 kota) dengan indeks ONI NOAA, mengkalibrasi ambang *Heat Index* tropis (`33/36/39°C`), dan menerapkan *chronological split*[cite: 43]. | Pemahaman domain meteorologi lokal sangat menentukan kualitas label target; membuang fitur ONI bulan berjalan mencegah *data leakage* operasional[cite: 43]. |
-| **M** – Model Design | Membandingkan *inductive bias* pohon tunggal (Decision Tree), ensemble boosting tabular (XGBoost), dan memori sekuensial 7 hari (LSTM)[cite: 43]. | Representasi urutan waktu 7 hari pada LSTM memberikan keunggulan alami dalam menangkap akumulasi gelombang panas dibandingkan fitur *lag* statis[cite: 43]. |
-| **O** – Optimization | Menggunakan `PanelTimeSeriesSplit`, *smoothed class weights*, regularisasi L1/L2, `BatchNormalization`, `ReduceLROnPlateau`, dan `EarlyStopping`[cite: 43]. | *Overfitting* parah pada model awal (`gap > 0.46`) berhasil ditekan di bawah `0.12` sekaligus meningkatkan sensitivitas kelas bahaya secara signifikan[cite: 43]. |
-| **P** – Predict & Evaluate | Mengevaluasi model pada Test Set tahun 2026 (rezim El Niño kuat) menggunakan *Macro F1* dan *Recall* kelas `High/Extreme`[cite: 43]. | Metrik yang selaras dengan keselamatan kerja mengungkap trade-off antara akurasi keseluruhan dan sensitivitas deteksi bahaya ekstrem[cite: 43]. |
+|---|---|---|
+| **L** – Learning Problem | Merumuskan klasifikasi 4 kelas risiko stres panas $t+1$ berbasis kalibrasi ambang tropis (`33/36/39°C`), menggabungkan cuaca harian ERA5-Land (7 kota) dengan *lag* ONI NOAA, serta menerapkan *chronological split* tanpa *shuffle*. | Kalibrasi ambang batas domain lokal dan pencegahan *data leakage* (membuang ONI bulan berjalan dan melakukan *scaling* hanya pada *train*) merupakan fondasi utama validitas model deret waktu. |
+| **M** – Model Design | Membangun tiga keluarga model komplementer: *Decision Tree* (baseline transparan), *XGBoost* (GBDT tabular non-linear), dan *TermalGuard LSTM* (jaringan rekursif jendela 7 hari). | Membandingkan arsitektur *tree-based* dan *sequence-based* pada sampel evaluasi yang selaras (`2.149` sampel) memberikan gambaran objektif mengenai kekuatan representasi fitur tabular vs. temporal. |
+| **O** – Optimization | Menggunakan validasi silang berstruktur panel waktu (`PanelTimeSeriesSplit`), *smoothed class weights*, `GridSearchCV`/`RandomizedSearchCV`, regularisasi L1/L2, `BatchNormalization`, `Dropout`, dan `EarlyStopping`. | Pengendalian kompleksitas model dan penjadwalan *learning rate* mampu memangkas *train-val gap* secara signifikan sekaligus mengangkat sensitivitas deteksi kelas bahaya. |
+| **P** – Predict & Evaluate | Mengevaluasi model pada *Test Set 2026* menggunakan *Macro F1* dan *Recall High/Extreme*, disertai *error analysis* kelas bertetangga dan penyelarasan indeks evaluasi. | Evaluasi harus berfokus pada metrik yang mencerminkan risiko keselamatan dunia nyata (*Recall Extreme* `77,36%` pada XGBoost) daripada sekadar akurasi keseluruhan. |
 
 ---
 
 ### 8.4 Kontribusi Proyek
 
 **Manfaat Praktis:**  
-Model **Termal-Guard** dapat diintegrasikan ke dalam sistem informasi K3 proyek konstruksi, dinas pertanian, maupun dinas kebersihan kota untuk memberikan rekomendasi jadwal kerja adaptif H-1 (misalnya pergeseran jam kerja ke pagi hari, penambahan siklus hidrasi/istirahat teduh setiap 30 menit saat status `High`, atau penghentian aktivitas berat di luar ruangan saat status `Extreme`).
+Model **Termal-Guard** dapat diintegrasikan ke dalam dasbor operasional K3 (*Keselamatan dan Kesehatan Kerja*) atau layanan pesan peringatan dini harian bagi mandor proyek konstruksi, kelompok tani, dan dinas kebersihan kota. Dengan mengetahui prediksi level risiko pada hari $t+1$, pengelola lapangan dapat menjadwalkan pekerjaan fisik berat di pagi hari, menambah frekuensi jeda hidrasi/istirahat di tempat teduh saat status `High`, atau memberlakukan pembatasan paparan sinar matahari langsung saat status `Extreme`.
 
 **Kontribusi terhadap SDGs:**  
-- **SDG 13 (Target 13.1):** Memperkuat kapasitas adaptasi dini terhadap bahaya gelombang panas akibat variabilitas iklim (El Niño) melalui translasi data meteorologi mentah menjadi indikator risiko operasional yang mudah dipahami[cite: 43].
-- **SDG 8 (Target 8.8):** Mendukung perlindungan keselamatan dan kesehatan kerja bagi pekerja sektor informal maupun lapangan yang paling rentan terhadap paparan panas ekstrem[cite: 43].
-- **Keterbatasan Kontribusi:** Model saat ini memprediksi risiko berbasis kondisi atmosferik makro per kota (resolusi spasial ERA5-Land) dan belum memperhitungkan faktor mikroklimat lokal (seperti pantulan panas aspal/beton) maupun kondisi fisiologis individu pekerja (usia, aklimatisasi, beban fisik)[cite: 43].
+- **SDG 13 (Target 13.1 — Memperkuat ketahanan dan kapasitas adaptasi terhadap bahaya terkait iklim):** Model berhasil mendeteksi **`77,36%` (XGBoost)** hingga **`75,68%` (LSTM)** kejadian panas ekstrem pada periode El Niño 2026 satu hari sebelum kejadian berlangsung, memberikan waktu persiapan adaptasi yang terukur bagi sektor rentan iklim.
+- **SDG 8 (Target 8.8 — Melindungi hak-hak tenaga kerja dan mempromosikan lingkungan kerja yang aman):** Menerjemahkan data meteorologi mentah menjadi indikator risiko keselamatan kerja yang mudah dipahami pekerja lapangan.
+- **Keterbatasan Kontribusi:** Model saat ini masih menggunakan data reanalisis skala kota (*grid* ERA5-Land) dan belum memperhitungkan efek *urban heat island* tingkat mikro-lokasi maupun faktor kerentanan individu pekerja (usia, aklimatisasi, dan jenis alat pelindung diri).
 
 **Pembelajaran yang Didapat:**  
-Tim mempelajari bahwa membangun sistem ML untuk data deret waktu iklim membutuhkan disiplin ketat terhadap urutan kronologis, kesadaran penuh terhadap *covariate shift* antar-tahun (La Niña vs. El Niño), serta keberanian mengorbankan sedikit akurasi kelas mayoritas demi memaksimalkan *recall* pada kelas berisiko tinggi yang menyangkut keselamatan manusia[cite: 43].
+Melalui proyek ini, diperoleh pengalaman menyeluruh dalam membangun sistem *end-to-end Data Science* untuk data deret waktu iklim multivariat—mulai dari integrasi API meteorologi dan indeks iklim global, mitigasi *data leakage* pada *time-series panel*, penanganan ketimpangan kelas tanpa merusak urutan waktu, hingga diagnosis konvergensi *deep learning* dan analisis kesalahan berbasis risiko keselamatan kerja.
 
 ---
 
 ## 9. FUTURE WORK (Opsional)
 
-Saran pengembangan untuk proyek selanjutnya:
-** Centang Sesuai dengan saran anda **
-
 **Data:**
-- [x] Mengumpulkan lebih banyak data
-- [x] Menambah variasi data
-- [x] Feature engineering lebih lanjut
+- [x] Mengumpulkan lebih banyak data *(menambah cakupan lebih banyak kota/kabupaten di Indonesia serta rentang historis dekade sebelumnya untuk memperkaya sampel periode El Niño kuat)*
+- [ ] Menambah variasi data
+- [x] Feature engineering lebih lanjut *(menambahkan indeks WBGT / Wet-Bulb Globe Temperature, durasi gelombang panas berturut-turut, serta prakiraan cuaca jangka pendek NWP sebagai fitur eksogen)*
 
 **Model:**
 - [ ] Mencoba arsitektur DL yang lebih kompleks
 - [ ] Hyperparameter tuning lebih ekstensif
-- [x] Ensemble methods (combining models)
+- [x] Ensemble methods (combining models) *(menggabungkan probabilitas prediksi Tuned XGBoost dan Optimized LSTM melalui Soft Voting / Stacking untuk memaksimalkan Recall Extreme sekaligus menekan false alarm)*
 - [ ] Transfer learning dengan model yang lebih besar
 
 **Deployment:**
-- [x] Membuat API (Flask/FastAPI)
-- [ ] Membuat web application (Streamlit/Gradio)
+- [x] Membuat API (Flask/FastAPI) *(menyediakan endpoint REST API harian otomatis untuk mengambil data cuaca terbaru dan menghasilkan status risiko $t+1$)*
+- [x] Membuat web application (Streamlit/Gradio) *(dasbor interaktif peringatan dini K3 per kota beserta rekomendasi protokol kerja)*
 - [ ] Containerization dengan Docker
 - [ ] Deploy ke cloud (Heroku, GCP, AWS)
 
@@ -1021,55 +1089,57 @@ Saran pengembangan untuk proyek selanjutnya:
 
 ### 10.1 GitHub Repository
 
-**Link Repository:** [URL GitHub Anda]
+**Link Repository:** https://github.com/aliviarizz/Termal-Guard
 
-**Repository harus berisi:**
-- ✅ Notebook Jupyter/Colab dengan hasil running
-- ✅ Script Python (jika ada)
-- ✅ requirements.txt atau environment.yml
-- ✅ README.md yang informatif
-- ✅ Folder structure yang terorganisir
-- ✅ .gitignore (jangan upload dataset besar)
-
-**Saran struktur folder (mengikuti lifecycle):**
-```
-project/
-├── data/                 # [L] dataset (jangan upload jika besar)
+**Struktur Folder Proyek:**
+~~~text
+Termal-Guard/
+├── data/
+│   ├── raw/                  # [L] Dataset mentah ERA5-Land & NOAA ONI (dataset_cuaca_elnino_merged.csv)
+│   └── processed/            # [L] Data bersih siap latih (X/y split, lstm_sequences.npz, scaler.joblib, class_weights.json)
 ├── notebooks/
-│   ├── 01_learning_problem_eda.ipynb      # [L]
-│   ├── 02_data_preparation.ipynb          # [L]
-│   ├── 03_model_design_baseline_ml.ipynb  # [M]
-│   ├── 04_deep_learning_optimization.ipynb# [M+O]
-│   └── 05_evaluation_comparison.ipynb     # [P]
-├── src/                  # script modular
-├── models/               # model tersimpan
-├── reports/figures/
+│   ├── 01_learning_problem_eda.ipynb       # [L] Eksplorasi data (EDA) & analisis distribusi ENSO
+│   ├── 02_data_preparation.ipynb           # [L] Cleaning, feature engineering, chronological split, scaling & windowing
+│   ├── 03_model_design_baseline_ml.ipynb   # [M] Desain & evaluasi awal Decision Tree (Baseline)
+│   ├── 03_model_design_advanced_ml.ipynb   # [M] Desain & evaluasi awal XGBoost Classifier
+│   ├── 04_tuning_baseline_ml.ipynb         # [O] Hyperparameter tuning Decision Tree (PanelTimeSeriesSplit)
+│   ├── 04_tuning_advanced_ml.ipynb         # [O] Hyperparameter tuning & kontrol overfitting XGBoost
+│   ├── 04_deep_learning_design.ipynb       # [M] Desain arsitektur TermalGuard_LSTM & sanity check
+│   ├── 05_deep_learning_optimization.ipynb # [O] Eksperimen optimasi LSTM (Exp-1, Exp-2, Exp-3) & kurva konvergensi
+│   └── 06_evaluation_comparison.ipynb      # [P] Evaluasi akhir Test Set 2026 & perbandingan ketiga model
+├── models/                   # Artefak model terlatih (decision_tree_tuned.joblib, xgboost_tuned.joblib, lstm_final_optimized.keras)
+├── reports/
+│   └── figures/              # Grafik visualisasi EDA, kurva training, confusion matrix, dan perbandingan model
 ├── requirements.txt
 └── README.md
-```
+~~~
+
+---
 
 ### 10.2 Environment & Dependencies
 
-**Python Version:** [3.8 / 3.9 / 3.10 / 3.11]
+**Python Version:** `Python 3.10` / `3.11` (Windows 10/11 64-bit)
 
 **Main Libraries & Versions:**
-```
-numpy>=1.24.0
-pandas>=2.0.0
+~~~text
+numpy>=1.24.3
+pandas>=2.0.3
 scikit-learn>=1.3.0
-scipy>=1.10.0
-joblib>=1.3.0
-matplotlib>=3.7.0
-seaborn>=0.12.0
-xgboost>=2.0.0
+matplotlib>=3.7.2
+seaborn>=0.12.2
+joblib>=1.3.2
+
+# Deep Learning Framework
 tensorflow==2.21.0
 
-```
-
-### 10.3 Reproducibility Checklist
-- [ ] Random seed ditetapkan (misal 42) di semua library
-- [ ] Notebook dapat dijalankan ulang dari awal sampai akhir
-- [ ] Test set tidak dipakai saat training/tuning
-- [ ] Versi library tercatat
+# Gradient Boosting Library
+xgboost>=1.7.6
+~~~
 
 ---
+
+### 10.3 Reproducibility Checklist
+- [x] Random seed ditetapkan (`np.random.seed(42)`, `tf.random.set_seed(42)`, `random_state=42`) di seluruh *notebook*
+- [x] Seluruh *notebook* dijalankan berurutan dari tahap `[L]` → `[M]` → `[O]` → `[P]` tanpa error
+- [x] *Test set* 2026 sepenuhnya diisolasi dan hanya digunakan satu kali pada evaluasi akhir (Bab 7)
+- [x] Versi *library* utama dan artefak *preprocessing* (`scaler.joblib`, `class_weights.json`) tercatat dan tersimpan di repositori
