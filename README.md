@@ -431,7 +431,7 @@ Model baseline Decision Tree (max_depth=None) mengalami overfitting parah dengan
 Selain itu, performa pada kelas bahaya tinggi tergolong buruk: Recall pada Class 3 (Extreme) hanya sebesar 0.29. Hal ini menandakan bahwa 71% kondisi cuaca ekstrem gagal terdeteksi oleh model baseline, yang sangat berisiko apabila diaplikasikan pada keselamatan kerja di lapangan. Angka Validation Macro F1 = 0.3679 ini menjadi acuan benchmark dasar yang harus dilampaui oleh pemodelan tingkat lanjut (advanced model).
 
 ---
-#### 6.1.5 Hasil Tuning
+#### 6.1.6 Hasil Tuning  **[O → P]**
 - **Metode & Validasi:** `GridSearchCV` (320 kombinasi, 1.600 total fit) dengan `PanelTimeSeriesSplit(n_splits=5, n_cities=7)` (sinkron lintas 7 kota), metrik `f1_macro`, serta penimbangan kelas menggunakan `class_weight=class_weights ({0: 4.36, 1: 0.79, 2: 0.49, 3: 2.19})`.
 - **Search Space:** `max_depth`: `[3, 4, 5, 6, 8]`; `min_samples_leaf`: `[5, 10, 20, 50]`; `min_samples_split`: `[10, 20, 40, 60]`; `ccp_alpha`: `[0.0, 0.001, 0.005, 0.01]`.
 - **Best Parameters:** `{'ccp_alpha': 0.0, 'max_depth': 6, 'min_samples_leaf': 50, 'min_samples_split': 10}` (`Best CV Macro F1: 0.3958`).
@@ -449,7 +449,9 @@ Selain itu, performa pada kelas bahaya tinggi tergolong buruk: Recall pada Class
 
 **Analisis:**
 
-Tuning hyperparameter pada model Decision Tree untuk Termal-Guard berhasil memangkas train-val gap secara signifikan dari 0.6321 menjadi 0.0724 (mencegah overfitting parah) serta melonjakkan Recall kelas risiko ekstrem (Class 3) dari 29.00% menjadi 64.64%, sehingga meskipun akurasi keseluruhan sedikit turun dari 50.33% ke 45.40% akibat penyeimbangan bobot kelas, nilai Macro F1 meningkat menjadi 0.3846 dan menghasilkan model pembelajar yang jauh lebih sensitif, stabil, serta reliabel dalam mendeteksi bahaya.
+**Analisis:**
+
+Tuning hyperparameter pada model Decision Tree untuk Termal-Guard berhasil memangkas *train-val gap* secara signifikan dari **0.6321** menjadi **0.0734** (mencegah *overfitting* parah) serta melonjakkan Recall kelas risiko ekstrem (Class 3) dari **29.00%** menjadi **66.54%**. Meskipun akurasi keseluruhan turun dari **50.33%** ke **45.17%** akibat penyeimbangan bobot kelas, nilai Macro F1 meningkat dari **0.3679** menjadi **0.3753** dan menghasilkan model baseline yang jauh lebih sensitif serta stabil dalam mendeteksi bahaya panas ekstrem.
 
 ---
 
@@ -560,6 +562,7 @@ y_pred_val = xgb_model.predict(X_val)
   - `gamma`: `[0.2, 0.5, 1.0]`
 - **Best Parameters:** `{'subsample': 0.6, 'reg_lambda': 5.0, 'reg_alpha': 5.0, 'min_child_weight': 15, 'max_depth': 3, 'learning_rate': 0.05, 'gamma': 0.5, 'colsample_bytree': 0.7}` (`Best CV Macro F1: 0.4931`; `Best Iteration: 258`, `Best Val mlogloss: 0.9395`).
 ![Hasil Tuning Advanced XGBoost](reports/figures/04_xgb_tuning_results.png)
+
 | Metrik (Validation Set 2025) | Sebelum Tuning (03b) | Sesudah Tuning (04b) | Perubahan |
 |------------------------------|----------------------|----------------------|-----------|
 | Train Macro F1 | 0.9093 | 0.5952 | −0.3141 |
@@ -617,7 +620,7 @@ Class 1 (Moderate)       0.48      0.49      0.48       750
 **Analisis Perbandingan:**
 - **Macro F1 meningkat signifikan** (+0.08): XGBoost (0.4479) lebih seimbang dibanding Decision Tree (0.3679) dalam memprediksi semua kelas.
 - **Recall Extreme naik drastis** (+24.61pp): dari 0.29 → 0.54. Perbaikan kritis untuk keselamatan pekerja — lebih banyak kondisi ekstrem terdeteksi.
-- **Overfitting masih ada** tetapi berkurang: gap 0.4614 (XGBoost) vs 0.6321 (Decision Tree). Regularisasi XGBoost mulai efektif namun hyperparameter tuning lanjutan diperlukan.
+- **Overfitting awal berkurang namun masih tinggi**: *train-val gap* turun dari `0.6321` (Decision Tree) menjadi `0.4614` (XGBoost awal). Regularisasi bawaan XGBoost mulai bekerja, dan celah generalisasi ini selanjutnya berhasil ditekan hingga `0.1181` melalui tahap *hyperparameter tuning* serta kontrol *overfitting* pada **Sub-bab 6.2.4–6.2.5**.
 - **Trade-off waktu training**: XGBoost 40× lebih lambat (7.19s vs 0.18s) namun hasilnya lebih baik secara signifikan.
 
 **Top 5 Fitur Paling Penting (berdasarkan feature importance):**
