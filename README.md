@@ -16,7 +16,7 @@ Prediksi Level Risiko Stres Panas Satu Hari ke Depan bagi Pekerja Lapangan denga
 **Dosen Pengampu:** Gus Nanang Syaifuddiin, S.Kom., M.Kom.    
 **Tahun Akademik:** 2026 / Semester 5  
 **Link GitHub Repository:** https://github.com/aliviarizz/Termal-Guard  
-**Link Video Pembahasan:** [URL Video (YouTube/Drive)]  
+**Link Video Pembahasan:** https://drive.google.com/file/d/1S2GR_Q_z_xB_EYt7v7g_38zj_w_iqA81/view?usp=sharing 
 **SDG yang Dipilih:** SDG 13 - Penanganan Perubahan Iklim  
 **Target SDG yang Relevan:** Target 13.1: memperkuat ketahanan dan kapasitas adaptasi terhadap bahaya terkait iklim dan bencana alam. Pendukung SDG 8 - keselamatan dan kesehatan kerja 
 
@@ -81,7 +81,7 @@ Manfaat proyek: penyedia kerja dan pekerja dapat menyesuaikan jam kerja, waktu i
 > National Aeronautics and Space Administration (NASA). (2024). NASA Prediction of Worldwide Energy Resources (POWER) Data Access Viewer (Version 2.6.25) [Dataset]. NASA Langley Research Center. nasa.gov. https://power.larc.nasa.gov/data-access-viewer/
 
 
-### 2.2 Keterkaitan dengan SDGs (WAJIB)
+### 2.2 Keterkaitan dengan SDGs 
 
 Ide proyek **berasal dari mahasiswa** dan harus selaras dengan **salah satu** dari 17 Sustainable Development Goals (daftar dan contoh inspirasi ada di Lampiran A).
 
@@ -114,7 +114,7 @@ Ide proyek **berasal dari mahasiswa** dan harus selaras dengan **salah satu** da
 3. Frekuensi kemunculan hari berisiko tinggi yang jauh lebih sedikit dibanding hari biasa menciptakan ketidakseimbangan data (imbalanced data) yang berpotensi memicu bias prediksi model.
 4. Tingginya bahaya keselamatan kerja akibat kesalahan prediksi risiko yang terlalu rendah (false negative) menuntut perancangan model (Baseline, Advanced ML, dan LSTM) yang dioptimasi khusus untuk memaksimalkan sensitivitas (Recall) pada kelas risiko bahaya.   
 
-### 3.2 Formulasi Learning Problem (WAJIB)
+### 3.2 Formulasi Learning Problem 
 
 Rumuskan masalah dalam kerangka *Learning Problem*:
 
@@ -145,24 +145,13 @@ Model machine learning yang lebih kompleks.
 - **Pilihan Model:** XGBoost Classifier
 - **Alasan Pemilihan:** Mampu menangani hubungan non-linear antar variabel tabular iklim, tahan terhadap *outliers*, serta memiliki mekanisme *gradient boosting* yang sangat efektif untuk data terstruktur.
 
-#### **Model 3 – Deep Learning Model (WAJIB)**
+#### **Model 3 – Deep Learning Model**
 Model deep learning yang sesuai dengan jenis data.
 **Pilihan Implementasi (pilih salah satu sesuai dataset):**  
 **A. Time Series:**
 - **Pilihan Model:** Long Short-Term Memory (LSTM) Network
 - **Jenis Deep Learning:** Recurrent Neural Network (RNN) - Time Series / Sequential Prediction
 - **Alasan Pemilihan:** Struktur memori sel LSTM sangat ideal untuk menangkap pola akumulasi temporal, tren sekuensial harian, serta dependensi jangka panjang dari efek El Niño pada parameter cuaca.
-
-**Minimum Requirements untuk Deep Learning:**
-- ✅ Model harus training minimal 10 epochs
-- ✅ Harus ada plot loss dan accuracy/metric per epoch
-- ✅ Harus ada hasil prediksi pada test set
-- ✅ Training time dicatat (untuk dokumentasi)
-
-**Tidak Diperbolehkan:**
-- ❌ Copy-paste kode tanpa pemahaman
-- ❌ Model tidak di-train (hanya define arsitektur)
-- ❌ Tidak ada evaluasi pada test set
 
 ---
 
