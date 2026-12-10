@@ -17,6 +17,7 @@ Prediksi Level Risiko Stres Panas Satu Hari ke Depan bagi Pekerja Lapangan denga
 **Tahun Akademik:** 2026 / Semester 5  
 **Link GitHub Repository:** https://github.com/aliviarizz/Termal-Guard  
 **Link Video Pembahasan:** https://drive.google.com/file/d/1S2GR_Q_z_xB_EYt7v7g_38zj_w_iqA81/view?usp=sharing  
+**Link Deploy Aplikasi (Streamlit):** https://termal-guard-madiun-raya.streamlit.app/
 **SDG yang Dipilih:** SDG 13 - Penanganan Perubahan Iklim  
 **Target SDG yang Relevan:** Target 13.1: memperkuat ketahanan dan kapasitas adaptasi terhadap bahaya terkait iklim dan bencana alam. Pendukung SDG 8 - keselamatan dan kesehatan kerja 
 
