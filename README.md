@@ -956,7 +956,7 @@ weighted avg     0.6866    0.6715    0.6739      2149
 | **3. Optimized LSTM** | **0.6715** | 0.5786 | 0.6105 | 0.5869 | **0.6739** | **0.7198** | 0.7568 | **0.7383** | 182.55 s | 0.2915 s |
 
 **Visualisasi Perbandingan Metrik Ketiga Model:**  
-![Perbandingan Metrik Ketiga Model](reports/figures/05_model_comparison_test.png)
+![Perbandingan Metrik Ketiga Model](reports/figures/05_model_comparison_summary.png)
 
 ---
 
