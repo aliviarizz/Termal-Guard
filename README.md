@@ -1090,7 +1090,25 @@ Melalui proyek ini, diperoleh pengalaman menyeluruh dalam membangun sistem *end-
 
 ## 10. REPRODUCIBILITY (WAJIB)
 
-### 10.1 GitHub Repository
+### 10.1 Menjalankan Dashboard Real-Time
+
+Jalankan dari direktori proyek setelah dependensi pada `requirements.txt` tersedia:
+
+~~~powershell
+python -m streamlit run app.py
+~~~
+
+Dashboard membuka mode **Real-Time API** secara default. Pilih kota, model, dan
+tanggal target mulai hari ini hingga 16 hari ke depan. Fitur model disusun dari
+jendela cuaca H-1 hingga H-7 sebelum target (serta data tambahan untuk lag),
+menggunakan prakiraan Open-Meteo bila tanggal input melewati observasi aktual.
+Badge membedakan **Observasi Aktual (t+1)** dan **Prakiraan Cuaca Open-Meteo
+(NWP)**. Cache lokal disimpan di `data/cache/`; bila API tidak tersedia,
+dashboard memakai cache yang mencakup jendela target dan menampilkan peringatan.
+Mode **Evaluasi Historis (Test Set 2026)** tetap tersedia melalui pilihan
+**Mode Data**.
+
+### 10.2 GitHub Repository
 
 **Link Repository:** https://github.com/aliviarizz/Termal-Guard
 
@@ -1119,7 +1137,7 @@ Termal-Guard/
 
 ---
 
-### 10.2 Environment & Dependencies
+### 10.3 Environment & Dependencies
 
 **Python Version:** `Python 3.10` / `3.11` (Windows 10/11 64-bit)
 
@@ -1141,7 +1159,7 @@ xgboost>=1.7.6
 
 ---
 
-### 10.3 Reproducibility Checklist
+### 10.4 Reproducibility Checklist
 - [x] Random seed ditetapkan (`np.random.seed(42)`, `tf.random.set_seed(42)`, `random_state=42`) di seluruh *notebook*
 - [x] Seluruh *notebook* dijalankan berurutan dari tahap `[L]` → `[M]` → `[O]` → `[P]` tanpa error
 - [x] *Test set* 2026 sepenuhnya diisolasi dan hanya digunakan satu kali pada evaluasi akhir (Bab 7)

@@ -4,6 +4,7 @@ data/*.csv
 data/*.json
 data/*.parquet
 !data/.gitkeep
+data/cache/
 
 # PYTHON ENVIRONMENT & CACHE
 __pycache__/
