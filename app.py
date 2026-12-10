@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import joblib
@@ -10,6 +11,13 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from src.realtime_pipeline import (
+    FEATURE_NAMES,
+    build_realtime_features,
+    get_target_date_bounds,
+    get_oni_with_cache,
+    get_weather_with_cache,
+)
 
 try:
     import tensorflow as tf
@@ -21,7 +29,6 @@ except ImportError as exc:
     TF_IMPORT_ERROR = str(exc)
 
 BASE_DIR = Path(__file__).resolve().parent
-PROCESSED_DIR = BASE_DIR / "data" / "processed"
 MODELS_DIR = BASE_DIR / "models"
 
 CITIES = [
@@ -106,27 +113,6 @@ MODEL_OPTIONS = {
     },
 }
 
-LEAKAGE_COLS = {
-    "target_temp_max_besok",
-    "target_apparent_temp_besok",
-    "oni_anomaly",
-    "oni_sst_total",
-    "enso_phase",
-}
-
-
-def resolve_raw_dataset_path() -> Path:
-    """Cari dataset_cuaca_elnino_merged.csv di data/raw/ atau Dataset/."""
-    candidates = [
-        BASE_DIR / "data" / "raw" / "dataset_cuaca_elnino_merged.csv",
-        BASE_DIR / "Dataset" / "dataset_cuaca_elnino_merged.csv",
-    ]
-    for path in candidates:
-        if path.exists():
-            return path
-    return candidates[0]
-
-
 @st.cache_resource(show_spinner="Memuat model terpilih...")
 def load_model(model_choice: str):
     cfg = MODEL_OPTIONS[model_choice]
@@ -138,33 +124,6 @@ def load_model(model_choice: str):
             raise ImportError(TF_IMPORT_ERROR)
         return tf.keras.models.load_model(path)
     return joblib.load(path)
-
-
-@st.cache_data(show_spinner="Memuat dan menyelaraskan data uji 2026...")
-def load_aligned_test_data():
-    """Selaraskan tanggal/kota dari CSV mentah dengan X_test.csv & y_test.csv tanpa data leakage."""
-    raw_path = resolve_raw_dataset_path()
-    df_raw = pd.read_csv(raw_path)
-    df_raw["time"] = pd.to_datetime(df_raw["time"])
-    df_raw = df_raw.sort_values(["kota", "time"]).reset_index(drop=True)
-    df_clean = df_raw.dropna().reset_index(drop=True)
-    df_test_meta = df_clean[df_clean["time"] >= "2026-01-01"].reset_index(drop=True)
-
-    X_test = pd.read_csv(PROCESSED_DIR / "X_test.csv")
-    y_test = pd.read_csv(PROCESSED_DIR / "y_test.csv").values.ravel()
-
-    if len(df_test_meta) != len(X_test) or len(X_test) != len(y_test):
-        raise ValueError("Jumlah baris meta 2026 tidak sinkron dengan X_test / y_test.")
-
-    city_cols = [f"kota_{c}" for c in CITIES]
-    xt_cities = X_test[city_cols].idxmax(axis=1).str.replace("kota_", "", regex=False)
-    if not (xt_cities.values == df_test_meta["kota"].values).all():
-        raise ValueError("Urutan kota pada X_test.csv tidak selaras dengan data historis 2026.")
-
-    safe_meta_cols = [c for c in df_test_meta.columns if c not in LEAKAGE_COLS]
-    df_meta = df_test_meta[safe_meta_cols].copy()
-    df_meta["y_actual"] = y_test
-    return X_test, y_test, df_meta
 
 
 def predict_heat_risk(
@@ -282,17 +241,33 @@ def render_risk_summary_card(
     proba: np.ndarray,
     inference_ms: float,
     model_choice: str,
-    actual_class: int,
+    target_date: str | None = None,
+    observation_date: str | None = None,
+    data_source_label: str | None = None,
 ):
     meta = CLASS_META[pred_class]
     conf_pct = proba[pred_class] * 100.0
-    act_meta = CLASS_META[actual_class]
-    match_text = "Sesuai Aktual" if actual_class == pred_class else f"Aktual: {act_meta['name']} ({act_meta['range']})"
+    source_badge = ""
+    if data_source_label:
+        badge_color = "#1E7E53" if data_source_label == "Observasi Aktual (t+1)" else "#245A9B"
+        source_badge = (
+            f'<span style="display:inline-block;padding:0.25rem 0.6rem;border-radius:999px;'
+            f'background:{badge_color};color:#fff;font-size:0.78rem;font-weight:600;">'
+            f"{data_source_label}</span>"
+        )
+    if target_date and observation_date:
+        validation = (
+            f"<div class=\"tg-metric-item\"><strong>Target Prediksi:</strong> {target_date} "
+            f"(data terakhir {observation_date})</div>"
+        )
+    else:
+        validation = ""
 
     st.markdown(
         f"""
         <div class="tg-risk-banner" style="background-color: {meta['bg']}; border-left: 6px solid {meta['color']};">
-            <div class="tg-kicker">Prediksi Risiko Stres Panas Esok Hari (t+1)</div>
+            <div class="tg-kicker">Prediksi Risiko Stres Panas (t+1)</div>
+            {source_badge}
             <div class="tg-risk-label" style="color: {meta['color']};">
                 {meta['name']} ({meta['range']})
             </div>
@@ -300,7 +275,7 @@ def render_risk_summary_card(
                 <div class="tg-metric-item"><strong>Keyakinan Model:</strong> {conf_pct:.1f}%</div>
                 <div class="tg-metric-item"><strong>Waktu Inferensi:</strong> {inference_ms:.2f} ms</div>
                 <div class="tg-metric-item"><strong>Model:</strong> {model_choice.split(' (')[0]}</div>
-                <div class="tg-metric-item"><strong>Validasi t+1:</strong> {match_text}</div>
+                {validation}
             </div>
         </div>
         """,
@@ -385,7 +360,7 @@ def plot_7d_apparent_temp(dates, temps, city_name: str):
     y_min = min(float(min(temps)) - 2.0, 30.0)
     y_max = max(float(max(temps)) + 2.5, 41.0)
     fig.update_layout(
-        title=dict(text=f"Tren Apparent Temperature 7 Hari Terakhir - {city_name}", font=dict(size=14, color="#16241E")),
+        title=dict(text=f"Tren Apparent Temperature 7 Hari sebelum Target - {city_name}", font=dict(size=14, color="#16241E")),
         xaxis=dict(title="Tanggal", showgrid=False, color="#4E6158"),
         yaxis=dict(title="Suhu Terasa (°C)", range=[y_min, y_max], showgrid=True, gridcolor="#E8ECEA", color="#4E6158"),
         plot_bgcolor="rgba(0,0,0,0)",
@@ -454,13 +429,8 @@ def main():
         unsafe_allow_html=True,
     )
 
-    try:
-        X_test, y_test, df_meta = load_aligned_test_data()
-    except Exception as exc:
-        st.error(f"Gagal memuat data proyek: {exc}")
-        st.stop()
-
     with st.sidebar:
+        force_refresh = st.button("Perbarui Data API Sekarang")
         st.subheader("Konfigurasi Model")
         model_choice = st.selectbox(
             "Pilih Model Prediksi",
@@ -483,53 +453,83 @@ def main():
         st.warning("Model Optimized LSTM membutuhkan TensorFlow yang belum terinstal di lingkungan Python saat ini.")
         st.stop()
 
+    selected_city = st.selectbox("Pilih Kota Pengamatan", options=CITIES, index=1)
+    earliest_target, latest_target = get_target_date_bounds()
+    if st.session_state.get("_target_calendar_day") != earliest_target:
+        st.session_state["_target_calendar_day"] = earliest_target
+        st.session_state["target_prediction_date"] = earliest_target
+    selected_target = st.date_input(
+        "Pilih Tanggal Target Prediksi",
+        min_value=earliest_target,
+        max_value=latest_target,
+        format="YYYY-MM-DD",
+        key="target_prediction_date",
+    )
+    try:
+        weather = get_weather_with_cache(
+            selected_city,
+            force_refresh=force_refresh,
+            target_date=selected_target,
+        )
+        oni = get_oni_with_cache(force_refresh=force_refresh)
+        tab_1d, seq_7d = build_realtime_features(
+            selected_city,
+            weather,
+            oni,
+            target_date=selected_target,
+        )
+    except Exception as exc:
+        st.error(f"Gagal menyiapkan prediksi real-time: {exc}")
+        st.stop()
+
+    if weather.attrs.get("warning"):
+        st.warning(weather.attrs["warning"])
+    if oni.get("warning"):
+        st.warning(oni["warning"])
+
+    observation_date = weather.attrs["observation_date"]
+    target_date = selected_target.isoformat()
+    input_end_date = selected_target - timedelta(days=1)
+    input_start_date = selected_target - timedelta(days=7)
+    input_weather = weather.loc[
+        pd.to_datetime(weather["time"]).dt.date.between(input_start_date, input_end_date)
+    ].sort_values("time")
+    if len(input_weather) != 7:
+        st.error("Tidak tersedia jendela tujuh hari cuaca sebelum tanggal target.")
+        st.stop()
+    latest_weather = input_weather.iloc[-1]
+    trend_dates = pd.to_datetime(input_weather["time"]).dt.strftime("%Y-%m-%d").tolist()
+    trend_temps = input_weather["apparent_temp_max"].astype(float).tolist()
+    data_source_label = (
+        "Observasi Aktual (t+1)"
+        if input_end_date <= pd.Timestamp(observation_date).date()
+        else "Prakiraan Cuaca Open-Meteo (NWP)"
+    )
+    context_summary = {
+        "Apparent Temp (H-1)": f"{latest_weather['apparent_temp_max']:.1f}°C",
+        "Temp Max (H-1)": f"{latest_weather['temp_max']:.1f}°C",
+        "Curah Hujan (H-1)": f"{latest_weather['precip_sum']:.1f} mm",
+        "Angin Max (H-1)": f"{latest_weather['wind_speed_max']:.1f} km/j",
+        "Radiasi Surya (H-1)": f"{latest_weather['radiation_sum']:.1f} MJ/m²",
+        "ONI Lag 2 Bulan": f"{oni['oni_anom_lag2m']:+.2f}",
+    }
+    active_season = oni["seasons"][0]
+    st.info(
+        f"Cuaca: **{weather.attrs['source']}** · ONI: **{oni['source']}** · "
+        f"Jendela input: **{input_start_date} – {input_end_date}** · "
+        f"Data terakhir aktual: **{observation_date}** · "
+        f"ONI aktif: **{active_season['season']} {active_season['year']} "
+        f"({active_season['value']:+.2f})** · "
+        f"Lag1m–3m: {oni['oni_anom_lag1m']:+.2f}, "
+        f"{oni['oni_anom_lag2m']:+.2f}, {oni['oni_anom_lag3m']:+.2f}"
+    )
+    feature_names = FEATURE_NAMES
+
     try:
         active_model = load_model(model_choice)
     except Exception as exc:
         st.error(f"Model gagal dimuat: {exc}")
         st.stop()
-
-    feature_names = list(X_test.columns)
-
-    c_city, c_date = st.columns(2)
-    with c_city:
-        selected_city = st.selectbox("Pilih Kota Pengamatan", options=CITIES, index=1)
-
-    city_mask = df_meta["kota"] == selected_city
-    city_meta = df_meta.loc[city_mask].reset_index(drop=True)
-    city_X = X_test.loc[city_mask].to_numpy(dtype=np.float32)
-
-    # Mulai hari ke-7 (2026-01-07 s.d. 2026-11-09) agar jendela 7 hari LSTM selalu tersedia
-    valid_dates = city_meta["time"].iloc[6:].dt.date.tolist()
-    if not valid_dates:
-        st.info("Belum tersedia data sekuens 7 hari untuk kota ini.")
-        st.stop()
-
-    with c_date:
-        selected_date = st.selectbox(
-            "Pilih Tanggal Uji (t)",
-            options=valid_dates,
-            index=len(valid_dates) - 1,
-            format_func=lambda d: d.strftime("%Y-%m-%d"),
-        )
-
-    local_idx = city_meta.index[city_meta["time"].dt.date == selected_date][0]
-    row_meta = city_meta.iloc[local_idx]
-    actual_class = int(row_meta["y_actual"])
-
-    tab_1d = city_X[local_idx].reshape(1, 32)
-    seq_7d = city_X[local_idx - 6 : local_idx + 1].reshape(1, 7, 32)
-
-    trend_dates = city_meta["time"].iloc[local_idx - 6 : local_idx + 1].dt.strftime("%Y-%m-%d").tolist()
-    trend_temps = city_meta["apparent_temp_max"].iloc[local_idx - 6 : local_idx + 1].astype(float).tolist()
-    context_summary = {
-        "Apparent Temp (t)": f"{row_meta['apparent_temp_max']:.1f}°C",
-        "Temp Max (t)": f"{row_meta['temp_max']:.1f}°C",
-        "Curah Hujan (t)": f"{row_meta['precip_sum']:.1f} mm",
-        "Angin Max (t)": f"{row_meta['wind_speed_max']:.1f} km/j",
-        "Radiasi Surya (t)": f"{row_meta['radiation_sum']:.1f} MJ/m²",
-        "ONI Lag 2 Bulan": f"{row_meta['oni_anom_lag2m']:+.2f}",
-    }
 
     with st.spinner("Menjalankan inferensi model..."):
         pred_class, proba, inference_ms = predict_heat_risk(
@@ -539,7 +539,15 @@ def main():
     col_main, col_side = st.columns([1.25, 1.0], gap="large")
 
     with col_main:
-        render_risk_summary_card(pred_class, proba, inference_ms, model_choice, actual_class=actual_class)
+        render_risk_summary_card(
+            pred_class,
+            proba,
+            inference_ms,
+            model_choice,
+            target_date=target_date,
+            observation_date=observation_date,
+            data_source_label=data_source_label,
+        )
         render_k3_panel(pred_class)
         st.plotly_chart(
             plot_7d_apparent_temp(trend_dates, trend_temps, selected_city),
