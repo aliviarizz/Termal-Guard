@@ -127,11 +127,6 @@ def resolve_raw_dataset_path() -> Path:
     return candidates[0]
 
 
-@st.cache_resource(show_spinner="Memuat scaler dan model...")
-def load_scaler():
-    return joblib.load(PROCESSED_DIR / "scaler.joblib")
-
-
 @st.cache_resource(show_spinner="Memuat model terpilih...")
 def load_model(model_choice: str):
     cfg = MODEL_OPTIONS[model_choice]
@@ -166,7 +161,6 @@ def load_aligned_test_data():
     if not (xt_cities.values == df_test_meta["kota"].values).all():
         raise ValueError("Urutan kota pada X_test.csv tidak selaras dengan data historis 2026.")
 
-    # Simpan hanya kolom metadata & observasi historis aman (tanpa target/ONI bulan berjalan)
     safe_meta_cols = [c for c in df_test_meta.columns if c not in LEAKAGE_COLS]
     df_meta = df_test_meta[safe_meta_cols].copy()
     df_meta["y_actual"] = y_test
@@ -288,15 +282,12 @@ def render_risk_summary_card(
     proba: np.ndarray,
     inference_ms: float,
     model_choice: str,
-    actual_class: int | None = None,
+    actual_class: int,
 ):
     meta = CLASS_META[pred_class]
     conf_pct = proba[pred_class] * 100.0
-    actual_html = ""
-    if actual_class is not None:
-        act_meta = CLASS_META[actual_class]
-        match_text = "Sesuai Aktual" if actual_class == pred_class else f"Aktual: {act_meta['name']} ({act_meta['range']})"
-        actual_html = f"<div class='tg-metric-item'><strong>Validasi t+1:</strong> {match_text}</div>"
+    act_meta = CLASS_META[actual_class]
+    match_text = "Sesuai Aktual" if actual_class == pred_class else f"Aktual: {act_meta['name']} ({act_meta['range']})"
 
     st.markdown(
         f"""
@@ -309,7 +300,7 @@ def render_risk_summary_card(
                 <div class="tg-metric-item"><strong>Keyakinan Model:</strong> {conf_pct:.1f}%</div>
                 <div class="tg-metric-item"><strong>Waktu Inferensi:</strong> {inference_ms:.2f} ms</div>
                 <div class="tg-metric-item"><strong>Model:</strong> {model_choice.split(' (')[0]}</div>
-                {actual_html}
+                <div class="tg-metric-item"><strong>Validasi t+1:</strong> {match_text}</div>
             </div>
         </div>
         """,
@@ -381,9 +372,15 @@ def plot_7d_apparent_temp(dates, temps, city_name: str):
         (36.0, "High (36°C)", "#D94E1F"),
         (39.0, "Extreme (39°C)", "#B81D24"),
     ]:
-        fig.add_hline(y=thresh, line_dash="dash", line_color=col, line_width=1.2,
-                      annotation_text=lbl, annotation_position="bottom right",
-                      annotation_font=dict(size=10, color=col))
+        fig.add_hline(
+            y=thresh,
+            line_dash="dash",
+            line_color=col,
+            line_width=1.2,
+            annotation_text=lbl,
+            annotation_position="bottom right",
+            annotation_font=dict(size=10, color=col),
+        )
 
     y_min = min(float(min(temps)) - 2.0, 30.0)
     y_max = max(float(max(temps)) + 2.5, 41.0)
@@ -421,7 +418,13 @@ def plot_tree_feature_importance(model, feature_names: list[str], model_label: s
     )
     fig.update_layout(
         title=dict(text=f"Top 8 Feature Importance ({model_label})", font=dict(size=14, color="#16241E")),
-        xaxis=dict(title="Skor Kepentingan", range=[0, float(df_imp["importance"].max()) * 1.22], showgrid=True, gridcolor="#E8ECEA", color="#4E6158"),
+        xaxis=dict(
+            title="Skor Kepentingan",
+            range=[0, float(df_imp["importance"].max()) * 1.22],
+            showgrid=True,
+            gridcolor="#E8ECEA",
+            color="#4E6158",
+        ),
         yaxis=dict(autorange="reversed", color="#16241E"),
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
@@ -429,69 +432,6 @@ def plot_tree_feature_importance(model, feature_names: list[str], model_label: s
         height=290,
     )
     return fig
-
-
-def build_whatif_inputs(
-    selected_city: str,
-    df_meta: pd.DataFrame,
-    X_test: pd.DataFrame,
-    scaler,
-    sim_vals: dict,
-):
-    """Susun fitur tabular (1, 32) dan tensor 7 hari (1, 7, 32) untuk simulasi What-If."""
-    city_mask = df_meta["kota"] == selected_city
-    city_meta = df_meta.loc[city_mask].reset_index(drop=True)
-    city_X_scaled = X_test.loc[city_mask].to_numpy(dtype=np.float32)
-
-    last_row = city_meta.iloc[-1]
-    base_date = pd.to_datetime(last_row["time"])
-    doy = float(base_date.dayofyear)
-    angle = 2.0 * np.pi * doy / 365.25
-
-    num_cols = list(scaler.feature_names_in_)
-    raw_row = {col: float(last_row[col]) if col in last_row.index else 0.0 for col in num_cols}
-
-    # Timpa input simulasi cuaca & tren
-    raw_row["temp_max"] = float(sim_vals["temp_max"])
-    raw_row["apparent_temp_max"] = float(sim_vals["apparent_temp_max"])
-    raw_row["precip_sum"] = float(sim_vals["precip_sum"])
-    raw_row["wind_speed_max"] = float(sim_vals["wind_speed_max"])
-    raw_row["radiation_sum"] = float(sim_vals["radiation_sum"])
-
-    raw_row["apparent_temp_lag1d"] = float(sim_vals["app_lag1d"])
-    raw_row["apparent_temp_lag2d"] = float(sim_vals["app_lag2d"])
-    raw_row["apparent_temp_lag3d"] = float(sim_vals["app_lag3d"])
-
-    # Jaga konsistensi selisih suhu udara vs suhu terasa pada lag harian
-    heat_gap = raw_row["apparent_temp_max"] - raw_row["temp_max"]
-    raw_row["temp_max_lag1d"] = raw_row["apparent_temp_lag1d"] - heat_gap
-    raw_row["temp_max_lag2d"] = raw_row["apparent_temp_lag2d"] - heat_gap
-    raw_row["temp_max_lag3d"] = raw_row["apparent_temp_lag3d"] - heat_gap
-
-    # Skenario El Nino (ONI lag 2m utama + lag 1m/3m konsisten)
-    raw_row["oni_anom_lag2m"] = float(sim_vals["oni_lag2m"])
-    raw_row["oni_anom_lag1m"] = float(sim_vals["oni_lag2m"])
-    raw_row["oni_anom_lag3m"] = float(sim_vals["oni_lag2m"])
-
-    raw_row["month"] = float(base_date.month)
-    raw_row["sin_doy"] = float(np.sin(angle))
-    raw_row["cos_doy"] = float(np.cos(angle))
-    raw_row["temp_range_or_heat_gap"] = float(heat_gap)
-    raw_row["apparent_temp_diff_1d"] = float(raw_row["apparent_temp_max"] - raw_row["apparent_temp_lag1d"])
-
-    num_df = pd.DataFrame([[raw_row[c] for c in num_cols]], columns=num_cols)
-    scaled_num = scaler.transform(num_df)[0]
-
-    city_one_hot = np.array([1.0 if c == selected_city else 0.0 for c in CITIES], dtype=np.float32)
-    tab_32 = np.concatenate([scaled_num.astype(np.float32), city_one_hot]).reshape(1, 32)
-
-    # Baris 1..6 dari 6 hari terakhir historis kota, baris ke-7 adalah simulasi pengguna
-    prev_6d_scaled = city_X_scaled[-7:-1]
-    seq_7d = np.vstack([prev_6d_scaled, tab_32]).reshape(1, 7, 32)
-
-    trend_dates = list(pd.to_datetime(city_meta["time"].iloc[-7:-1]).dt.strftime("%Y-%m-%d")) + ["Simulasi (t)"]
-    trend_temps = list(city_meta["apparent_temp_max"].iloc[-7:-1].astype(float)) + [raw_row["apparent_temp_max"]]
-    return tab_32, seq_7d, raw_row, trend_dates, trend_temps
 
 
 def main():
@@ -516,12 +456,10 @@ def main():
 
     try:
         X_test, y_test, df_meta = load_aligned_test_data()
-        scaler = load_scaler()
     except Exception as exc:
-        st.error(f"Gagal memuat data atau scaler proyek: {exc}")
+        st.error(f"Gagal memuat data proyek: {exc}")
         st.stop()
 
-    # Sidebar: Pemilih Model & Mode Simulasi
     with st.sidebar:
         st.subheader("Konfigurasi Model")
         model_choice = st.selectbox(
@@ -541,19 +479,7 @@ def main():
         for lbl, val in cfg["metrics"]:
             st.markdown(f"- **{lbl}:** `{val}`")
 
-        st.divider()
-        st.subheader("Mode Simulasi")
-        mode = st.radio(
-            "Pilih Mode Operasional",
-            options=[
-                "Mode 1: Validasi Historis Test Set 2026",
-                "Mode 2: Simulasi Skenario Cuaca & El Nino",
-            ],
-            index=0,
-        )
-
-    is_lstm_blocked = cfg["type"] == "sequence" and not TF_AVAILABLE
-    if is_lstm_blocked:
+    if cfg["type"] == "sequence" and not TF_AVAILABLE:
         st.warning("Model Optimized LSTM membutuhkan TensorFlow yang belum terinstal di lingkungan Python saat ini.")
         st.stop()
 
@@ -564,104 +490,52 @@ def main():
         st.stop()
 
     feature_names = list(X_test.columns)
-    actual_class = None
 
-    if mode.startswith("Mode 1"):
-        c_city, c_date = st.columns(2)
-        with c_city:
-            selected_city = st.selectbox("Pilih Kota Pengamatan", options=CITIES, index=1)
+    c_city, c_date = st.columns(2)
+    with c_city:
+        selected_city = st.selectbox("Pilih Kota Pengamatan", options=CITIES, index=1)
 
-        city_mask = df_meta["kota"] == selected_city
-        city_meta = df_meta.loc[city_mask].reset_index(drop=True)
-        city_X = X_test.loc[city_mask].to_numpy(dtype=np.float32)
+    city_mask = df_meta["kota"] == selected_city
+    city_meta = df_meta.loc[city_mask].reset_index(drop=True)
+    city_X = X_test.loc[city_mask].to_numpy(dtype=np.float32)
 
-        # Mulai hari ke-7 (2026-01-07 s.d. 2026-11-09) agar jendela 7 hari LSTM selalu tersedia
-        valid_dates = city_meta["time"].iloc[6:].dt.date.tolist()
-        if not valid_dates:
-            st.info("Belum tersedia data sekuens 7 hari untuk kota ini.")
-            st.stop()
+    # Mulai hari ke-7 (2026-01-07 s.d. 2026-11-09) agar jendela 7 hari LSTM selalu tersedia
+    valid_dates = city_meta["time"].iloc[6:].dt.date.tolist()
+    if not valid_dates:
+        st.info("Belum tersedia data sekuens 7 hari untuk kota ini.")
+        st.stop()
 
-        with c_date:
-            selected_date = st.selectbox(
-                "Pilih Tanggal Uji (t)",
-                options=valid_dates,
-                index=len(valid_dates) - 1,
-                format_func=lambda d: d.strftime("%Y-%m-%d"),
-            )
-
-        local_idx = city_meta.index[city_meta["time"].dt.date == selected_date][0]
-        row_meta = city_meta.iloc[local_idx]
-        actual_class = int(row_meta["y_actual"])
-
-        tab_1d = city_X[local_idx].reshape(1, 32)
-        seq_7d = city_X[local_idx - 6 : local_idx + 1].reshape(1, 7, 32)
-
-        trend_dates = city_meta["time"].iloc[local_idx - 6 : local_idx + 1].dt.strftime("%Y-%m-%d").tolist()
-        trend_temps = city_meta["apparent_temp_max"].iloc[local_idx - 6 : local_idx + 1].astype(float).tolist()
-        context_summary = {
-            "Apparent Temp (t)": f"{row_meta['apparent_temp_max']:.1f}°C",
-            "Temp Max (t)": f"{row_meta['temp_max']:.1f}°C",
-            "Curah Hujan (t)": f"{row_meta['precip_sum']:.1f} mm",
-            "Angin Max (t)": f"{row_meta['wind_speed_max']:.1f} km/j",
-            "Radiasi Surya (t)": f"{row_meta['radiation_sum']:.1f} MJ/m²",
-            "ONI Lag 2 Bulan": f"{row_meta['oni_anom_lag2m']:+.2f}",
-        }
-    else:
-        selected_city = st.selectbox("Kota Referensi Wilayah", options=CITIES, index=1)
-        city_meta = df_meta.loc[df_meta["kota"] == selected_city].reset_index(drop=True)
-        last_row = city_meta.iloc[-1]
-
-        with st.expander("Atur Parameter Cuaca Hari Ini, Tren 1-3 Hari, dan Skenario El Nino", expanded=True):
-            s1, s2, s3 = st.columns(3)
-            with s1:
-                app_max = st.slider("Apparent Temp Max (°C)", 25.0, 46.0, float(round(last_row["apparent_temp_max"], 1)), 0.2)
-                temp_max = st.slider("Temperature Max (°C)", 23.0, 42.0, float(round(last_row["temp_max"], 1)), 0.2)
-            with s2:
-                precip = st.slider("Curah Hujan (mm)", 0.0, 120.0, float(round(last_row["precip_sum"], 1)), 0.5)
-                wind = st.slider("Kecepatan Angin Max (km/j)", 2.0, 50.0, float(round(last_row["wind_speed_max"], 1)), 0.5)
-                rad = st.slider("Radiasi Surya (MJ/m²)", 2.0, 32.0, float(round(last_row["radiation_sum"], 1)), 0.5)
-            with s3:
-                app_lag1d = st.slider("Apparent Temp t-1 (°C)", 25.0, 45.0, float(round(last_row["apparent_temp_lag1d"], 1)), 0.2)
-                app_lag2d = st.slider("Apparent Temp t-2 (°C)", 25.0, 45.0, float(round(last_row["apparent_temp_lag2d"], 1)), 0.2)
-                app_lag3d = st.slider("Apparent Temp t-3 (°C)", 25.0, 45.0, float(round(last_row["apparent_temp_lag3d"], 1)), 0.2)
-
-            oni_lag2m = st.slider(
-                "Skenario Anomali El Nino (ONI Lag 2 Bulan: -1.0 La Nina s.d. +2.46 El Nino Kuat)",
-                min_value=-1.0,
-                max_value=2.46,
-                value=float(np.clip(round(float(last_row["oni_anom_lag2m"]), 2), -1.0, 2.46)),
-                step=0.05,
-            )
-
-        sim_vals = {
-            "apparent_temp_max": app_max,
-            "temp_max": temp_max,
-            "precip_sum": precip,
-            "wind_speed_max": wind,
-            "radiation_sum": rad,
-            "app_lag1d": app_lag1d,
-            "app_lag2d": app_lag2d,
-            "app_lag3d": app_lag3d,
-            "oni_lag2m": oni_lag2m,
-        }
-        tab_1d, seq_7d, raw_sim, trend_dates, trend_temps = build_whatif_inputs(
-            selected_city, df_meta, X_test, scaler, sim_vals
+    with c_date:
+        selected_date = st.selectbox(
+            "Pilih Tanggal Uji (t)",
+            options=valid_dates,
+            index=len(valid_dates) - 1,
+            format_func=lambda d: d.strftime("%Y-%m-%d"),
         )
-        context_summary = {
-            "Apparent Temp (t)": f"{raw_sim['apparent_temp_max']:.1f}°C",
-            "Temp Max (t)": f"{raw_sim['temp_max']:.1f}°C",
-            "Curah Hujan (t)": f"{raw_sim['precip_sum']:.1f} mm",
-            "Angin Max (t)": f"{raw_sim['wind_speed_max']:.1f} km/j",
-            "Radiasi Surya (t)": f"{raw_sim['radiation_sum']:.1f} MJ/m²",
-            "ONI Lag 2 Bulan": f"{raw_sim['oni_anom_lag2m']:+.2f}",
-        }
+
+    local_idx = city_meta.index[city_meta["time"].dt.date == selected_date][0]
+    row_meta = city_meta.iloc[local_idx]
+    actual_class = int(row_meta["y_actual"])
+
+    tab_1d = city_X[local_idx].reshape(1, 32)
+    seq_7d = city_X[local_idx - 6 : local_idx + 1].reshape(1, 7, 32)
+
+    trend_dates = city_meta["time"].iloc[local_idx - 6 : local_idx + 1].dt.strftime("%Y-%m-%d").tolist()
+    trend_temps = city_meta["apparent_temp_max"].iloc[local_idx - 6 : local_idx + 1].astype(float).tolist()
+    context_summary = {
+        "Apparent Temp (t)": f"{row_meta['apparent_temp_max']:.1f}°C",
+        "Temp Max (t)": f"{row_meta['temp_max']:.1f}°C",
+        "Curah Hujan (t)": f"{row_meta['precip_sum']:.1f} mm",
+        "Angin Max (t)": f"{row_meta['wind_speed_max']:.1f} km/j",
+        "Radiasi Surya (t)": f"{row_meta['radiation_sum']:.1f} MJ/m²",
+        "ONI Lag 2 Bulan": f"{row_meta['oni_anom_lag2m']:+.2f}",
+    }
 
     with st.spinner("Menjalankan inferensi model..."):
         pred_class, proba, inference_ms = predict_heat_risk(
             model_choice, tab_1d, seq_7d, feature_names=feature_names
         )
 
-    # Tata letak 2 kolom proporsional sesuai panduan
     col_main, col_side = st.columns([1.25, 1.0], gap="large")
 
     with col_main:
