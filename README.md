@@ -1090,23 +1090,19 @@ Melalui proyek ini, diperoleh pengalaman menyeluruh dalam membangun sistem *end-
 
 ## 10. REPRODUCIBILITY (WAJIB)
 
-### 10.1 Menjalankan Dashboard Real-Time
+### 10.1 Menjalankan Dashboard Real-Time & Pengujian
 
-Jalankan dari direktori proyek setelah dependensi pada `requirements.txt` tersedia:
+Jalankan perintah berikut dari direktori utama proyek setelah seluruh dependensi pada `requirements.txt` terpasang:
 
 ~~~powershell
+# Menjalankan pengujian otomatis (unit test & simulasi UI)
+python -m pytest
+
+# Menjalankan dashboard peringatan dini real-time
 python -m streamlit run app.py
 ~~~
 
-Dashboard membuka mode **Real-Time API** secara default. Pilih kota, model, dan
-tanggal target mulai hari ini hingga 16 hari ke depan. Fitur model disusun dari
-jendela cuaca H-1 hingga H-7 sebelum target (serta data tambahan untuk lag),
-menggunakan prakiraan Open-Meteo bila tanggal input melewati observasi aktual.
-Badge membedakan **Observasi Aktual (t+1)** dan **Prakiraan Cuaca Open-Meteo
-(NWP)**. Cache lokal disimpan di `data/cache/`; bila API tidak tersedia,
-dashboard memakai cache yang mencakup jendela target dan menampilkan peringatan.
-Mode **Evaluasi Historis (Test Set 2026)** tetap tersedia melalui pilihan
-**Mode Data**.
+Dashboard beroperasi dalam mode **Real-Time API** secara otomatis. Pengguna dapat memilih kota pengamatan, model prediksi (*Tuned XGBoost*, *Optimized LSTM*, atau *Tuned Decision Tree*), serta tanggal target prediksi mulai **hari ini hingga besok ($t+1$)** berdasarkan zona waktu `Asia/Jakarta`. Fitur model disusun dari jendela observasi 7 hari terakhir ($H-1$ hingga $H-7$) menggunakan data meteorologi Open-Meteo (`forecast_days=2`) dan indeks musiman NOAA ONI. *Cache* lokal disimpan otomatis di `data/cache/` untuk menjaga ketersediaan data apabila koneksi internet terbatas.
 
 ### 10.2 GitHub Repository
 
@@ -1115,9 +1111,12 @@ Mode **Evaluasi Historis (Test Set 2026)** tetap tersedia melalui pilihan
 **Struktur Folder Proyek:**
 ~~~text
 Termal-Guard/
+├── .streamlit/               # Konfigurasi tema dan tampilan antarmuka Streamlit
+├── Dataset/                  # [L] Dataset mentah ERA5-Land & NOAA ONI (dataset_cuaca_elnino_merged.csv)
 ├── data/
-│   ├── raw/                  # [L] Dataset mentah ERA5-Land & NOAA ONI (dataset_cuaca_elnino_merged.csv)
+│   ├── cache/                # Cache lokal respons API cuaca Open-Meteo & indeks ONI NOAA
 │   └── processed/            # [L] Data bersih siap latih (X/y split, lstm_sequences.npz, scaler.joblib, class_weights.json)
+├── models/                   # Artefak model terlatih (decision_tree_tuned.joblib, xgboost_tuned.joblib, lstm_final_optimized.keras)
 ├── notebooks/
 │   ├── 01_learning_problem_eda.ipynb       # [L] Eksplorasi data (EDA) & analisis distribusi ENSO
 │   ├── 02_data_preparation.ipynb           # [L] Cleaning, feature engineering, chronological split, scaling & windowing
@@ -1128,18 +1127,21 @@ Termal-Guard/
 │   ├── 04_deep_learning_design.ipynb       # [M] Desain arsitektur TermalGuard_LSTM & sanity check
 │   ├── 05_deep_learning_optimization.ipynb # [O] Eksperimen optimasi LSTM (Exp-1, Exp-2, Exp-3) & kurva konvergensi
 │   └── 06_evaluation_comparison.ipynb      # [P] Evaluasi akhir Test Set 2026 & perbandingan ketiga model
-├── models/                   # Artefak model terlatih (decision_tree_tuned.joblib, xgboost_tuned.joblib, lstm_final_optimized.keras)
 ├── reports/
 │   └── figures/              # Grafik visualisasi EDA, kurva training, confusion matrix, dan perbandingan model
-├── requirements.txt
-└── README.md
+├── src/
+│   ├── merge.py              # Skrip penggabungan data historis cuaca dan indeks ONI
+│   └── realtime_pipeline.py  # Pipeline pengambilan data real-time Open-Meteo, NOAA ONI, & smart caching
+├── tests/
+│   └── test_realtime_pipeline.py # Unit test & AppTest regresi untuk pipeline dan dashboard
+├── app.py                    # Aplikasi utama dashboard peringatan dini berbasis Streamlit
+├── requirements.txt          # Daftar pustaka dan dependensi Python
+└── README.md                 # Laporan lengkap proyek Data Science (L-M-O-P)
 ~~~
-
----
 
 ### 10.3 Environment & Dependencies
 
-**Python Version:** `Python 3.10` / `3.11` (Windows 10/11 64-bit)
+**Python Version:** `Python 3.10 – 3.12` (Windows 10/11 64-bit)
 
 **Main Libraries & Versions:**
 ~~~text
@@ -1149,18 +1151,20 @@ scikit-learn>=1.3.0
 matplotlib>=3.7.2
 seaborn>=0.12.2
 joblib>=1.3.2
+requests>=2.31.0
 
-# Deep Learning Framework
+# Deep Learning & Gradient Boosting
 tensorflow==2.21.0
-
-# Gradient Boosting Library
 xgboost>=1.7.6
-~~~
 
----
+# Dashboard & Testing
+streamlit>=1.32.0
+plotly>=5.18.0
+pytest>=8.0.0
+~~~
 
 ### 10.4 Reproducibility Checklist
 - [x] Random seed ditetapkan (`np.random.seed(42)`, `tf.random.set_seed(42)`, `random_state=42`) di seluruh *notebook*
 - [x] Seluruh *notebook* dijalankan berurutan dari tahap `[L]` → `[M]` → `[O]` → `[P]` tanpa error
 - [x] *Test set* 2026 sepenuhnya diisolasi dan hanya digunakan satu kali pada evaluasi akhir (Bab 7)
-- [x] Versi *library* utama dan artefak *preprocessing* (`scaler.joblib`, `class_weights.json`) tercatat dan tersimpan di repositori
+- [x] Versi *library* utama, artefak *preprocessing* (`scaler.joblib`, `class_weights.json`), dan pengujian otomatis (`pytest`) tercatat dan tersimpan di repositori
