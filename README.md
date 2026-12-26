@@ -999,10 +999,11 @@ Berdasarkan hasil evaluasi bertahap dari iterasi awal hingga model final, dilaku
 ### 8.1 Kesimpulan Utama
 
 **Model Terbaik:**  
-**Tuned XGBoost Classifier** ditetapkan sebagai model terbaik secara keseluruhan untuk sistem peringatan dini *Termal-Guard*, dengan **Optimized LSTM** sebagai model alternatif terbaik berbasis pemrosesan sekuensial.
+**Optimized LSTM (`Exp2_LSTM_Regularized_BN_L2`)** ditetapkan sebagai model terbaik utama untuk sistem peringatan dini *Termal-Guard*, dengan **Tuned XGBoost Classifier** sebagai model alternatif terbaik untuk kebutuhan *deployment* pada perangkat dengan sumber daya komputasi terbatas (*low-compute*).
 
 **Alasan:**  
-Pada evaluasi **Test Set 2026** (`2.149` sampel), **Tuned XGBoost** meraih **Macro F1-Score tertinggi (`0,6067`)**, **Macro Precision tertinggi (`0,5977`)**, **Macro Recall tertinggi (`0,6286`)**, dan **Recall kelas `Extreme` tertinggi (`77,36%`)**, sekaligus menjaga efisiensi komputasi yang sangat tinggi (`7,19 detik` pelatihan dan `0,0084 detik` inferensi). Sementara itu, **Optimized LSTM** mencapai **Test Accuracy tertinggi (`67,15%`)** dan **rata-rata Recall kelas bahaya (`High` + `Extreme`) tertinggi (`73,83%`)**.
+Secara metodologis, dataset *Termal-Guard* merupakan data deret waktu meteorologi multivariat (*multivariate time-series*), sehingga *inductive bias* sekuensial milik **Optimized LSTM** (memproses jendela observasi 7 hari secara berurutan) paling sesuai dalam menangkap akumulasi panas harian dan persistensi gelombang panas. Pada evaluasi **Test Set 2026** (`2.149` sampel), **Optimized LSTM** meraih **Test Accuracy tertinggi (`67,15%`)**, **Weighted F1 tertinggi (`0,6739`)**, **Recall kelas `High` tertinggi (`71,98%`)**, **rata-rata Recall zona bahaya (`High` + `Extreme`) tertinggi (`73,83%`)**, serta stabilitas generalisasi terbaik (`Train-Val Gap = 0,0854`). Sementara itu, **Tuned XGBoost** tetap sangat kompetitif dengan meraih **Macro F1-Score tertinggi (`0,6067`)**, **Macro Precision tertinggi (`0,5977`)**, **Macro Recall tertinggi (`0,6286`)**, dan **Recall kelas `Extreme` tertinggi (`77,36%`)**, sekaligus menjaga efisiensi komputasi yang jauh lebih ringan (`7,19 detik` pelatihan dan `0,0084 detik` inferensi).
+
 
 **Pencapaian Goals (Bab 3.3):**
 - **Goal 1 (Klasifikasi $t+1$ lintas 7 kota):** **Tercapai** — Seluruh pipeline telah memprediksi 4 kelas risiko stres panas satu hari ke depan di 7 kota Indonesia (`Balikpapan, Jakarta, Jayapura, Madiun, Makasar, Medan, Surabaya`) secara bebas *data leakage*.
