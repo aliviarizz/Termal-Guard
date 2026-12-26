@@ -1017,6 +1017,8 @@ Secara metodologis, dataset *Termal-Guard* merupakan data deret waktu meteorolog
 
 ### 8.2 Key Insights
 
+### 8.2 Key Insights
+
 **Insight dari Data:**
 - **Dampak Nyata El Niño terhadap Lonjakan Risiko Ekstrem:** Pada fase El Niño, proporsi hari dengan kategori risiko `Extreme (≥39°C)` melonjak hampir 3 kali lipat menjadi `19,67%` dibandingkan fase La Niña (`7,10%`) dan Netral (`10,30%`).
 - **Efek Tunda (*Time-Lag*) Indeks ONI:** Anomali suhu muka laut Pasifik (`oni_anom_lag2m` dan `oni_anom_lag3m`) berkorelasi lebih kuat terhadap stres panas harian di Indonesia dibanding indeks bulan berjalan, sehingga sangat ideal digunakan secara operasional tanpa kendala keterlambatan rilis data NOAA.
@@ -1024,7 +1026,8 @@ Secara metodologis, dataset *Termal-Guard* merupakan data deret waktu meteorolog
 
 **Insight dari Modeling:**
 - **Regularisasi & *Smoothed Class Weights* adalah Kunci:** Pada data deret waktu iklim yang mengalami pergeseran rezim (*covariate shift* 2021–2025 ke 2026), pembobotan kelas yang terlalu ekstrem justru memicu *overfitting*. Peredaman bobot ($w^{0.6}$ pada XGBoost dan $w^{0.5}$ pada LSTM) yang dipadukan dengan regularisasi L1/L2 dan *early stopping* menghasilkan generalisasi *test set* yang jauh lebih unggul.
-- **Efektivitas *Feature Engineering* Tabular vs. *Sequence*:** Ketika fitur *lag* meteorologi 1–3 hari, selisih suhu harian (`apparent_temp_diff_1d`), dan fitur siklikal musiman sudah direkayasa secara eksplisit, model GBDT (*XGBoost*) mampu menyamai bahkan melampaui arsitektur *deep learning* (*LSTM*) dengan biaya komputasi yang jauh lebih ringan.
+- **Sinergi Pemrosesan Sekuensial vs. *Feature Engineering* Tabular:** Arsitektur *deep learning* (**Optimized LSTM**) terbukti paling unggul dalam memodelkan dinamika urutan waktu 7 hari untuk akurasi keseluruhan dan sensitivitas gabungan kelas bahaya (`High + Extreme`), sementara rekayasa fitur *lag* meteorologi 1–3 hari, selisih suhu harian (`apparent_temp_diff_1d`), dan fitur siklikal musiman memungkinkan **Tuned XGBoost** tetap memberikan kinerja tinggi (khususnya pada kelas `Extreme`) dengan biaya komputasi yang jauh lebih ringan.
+
 
 ---
 
