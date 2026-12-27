@@ -81,7 +81,7 @@ CLASS_META = {
 }
 
 MODEL_OPTIONS = {
-    "Tuned XGBoost (Model Utama - Rekomendasi)": {
+    "Tuned XGBoost (Default - Low Compute)": {
         "key": "xgb",
         "path": MODELS_DIR / "xgboost_tuned.joblib",
         "type": "tabular",
@@ -91,7 +91,7 @@ MODEL_OPTIONS = {
             ("Inferensi", "0.0084s"),
         ],
     },
-    "Optimized LSTM (Deep Learning)": {
+    "Optimized LSTM (Best Overall Accuracy)": {
         "key": "lstm",
         "path": MODELS_DIR / "lstm_final_optimized.keras",
         "type": "sequence",
